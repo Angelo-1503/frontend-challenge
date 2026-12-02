@@ -1,0 +1,100 @@
+/* Figma · Design Tokens */
+:root {
+  --market-font: 'Roboto Mono Variable', 'Roboto Mono', ui-monospace, monospace;
+
+  --primary: #d28a4c;
+  --primary-light: #dd9a5f;
+  --primary-dark: #c47b3e;
+  --amber: #e3a44e;
+  --secondary: #b39463;
+  --success: #00a66c;
+  --error: #ed1b2e;
+
+  --foreground: #f5f1eb;
+  --text-primary: #f7f3ec;
+  --text-secondary: #cfb28c;
+  --text-muted: #b0916a;
+  --text-accent: #e89b55;
+  --text-coral: #f0805f;
+
+  --ink: #140d0a;
+  --ink-deep: #0e0907;
+  --ink-soft: #1c110c;
+  --surface-card: #241612;
+  --surface-raised: #2f1d15;
+  --surface-dark: #38220f;
+  --background-elevated: #fbfbfb;
+  --border: #3f2319;
+  --border-soft: #55321f;
+  --gray-light: #ededed;
+  --white: #ffffff;
+  --black: #000000;
+
+  --logo-orange: #ff641a;
+  --logo-facebook: #3b5999;
+  --logo-google-blue: #4086f4;
+  --logo-google-green: #59c36a;
+  --logo-google-yellow: #ffda2d;
+  --logo-blue: #4175df;
+  --logo-light-blue: #03a9f4;
+  --logo-indigo: #283593;
+
+  /* Papéis usados pelos componentes e pelo shadcn/ui */
+  --background: var(--ink);
+  --card: var(--surface-card);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--foreground);
+  --primary-foreground: var(--ink-deep);
+  --secondary-foreground: var(--ink-deep);
+  --muted: var(--ink-soft);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-dark);
+  --accent-foreground: var(--text-accent);
+  --destructive: var(--error);
+  --input: var(--border-soft);
+  --ring: var(--primary-light);
+}
+
+@theme inline {
+  --font-sans: var(--market-font);
+  --font-mono: var(--market-font);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-light: var(--primary-light);
+  --color-primary-dark: var(--primary-dark);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-amber: var(--amber);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  --color-ink: var(--ink);
+  --color-ink-deep: var(--ink-deep);
+  --color-ink-soft: var(--ink-soft);
+  --color-surface-card: var(--surface-card);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-dark: var(--surface-dark);
+  --color-background-elevated: var(--background-elevated);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-accent: var(--text-accent);
+  --color-text-coral: var(--text-coral);
+  --color-gray-light: var(--gray-light);
+}
