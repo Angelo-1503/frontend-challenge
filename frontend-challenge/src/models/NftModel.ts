@@ -33,6 +33,23 @@ export interface Catalog {
   pages: number;
 }
 
+export interface NftEdition {
+  id: string;
+  label: string;
+  price: string;
+  available: number;
+}
+
+export interface NftDetails extends Nft {
+  description: string;
+  tokenId: string;
+  network: string;
+  gallery: { id: string; label: string; image: string | null }[];
+  editions: NftEdition[];
+  attributes: { name: string; value: string }[];
+  related: Nft[];
+}
+
 function option<T extends string>(options: readonly T[], value: unknown) {
   return options.find(option => option === value);
 }

@@ -1,17 +1,13 @@
 import { delay, http, HttpResponse } from 'msw';
 import { setupWorker } from 'msw/browser';
 import { parseCatalogSearch } from '../models/NftModel';
+import { priceInWei, weiPerEth } from '../utils/eth';
 import { nfts } from './fixtures';
+import { findNftDetails } from './detailFixtures';
+import { shoppingHandlers } from './shoppingHandlers';
 
 const pageSize = 9;
 const failuresByRequest = new Map<string, number>();
-
-const weiPerEth = 10n ** 18n;
-
-function priceInWei(price: string) {
-  const [whole, fraction = ''] = price.split('.');
-  return BigInt(whole) * weiPerEth + BigInt(fraction.padEnd(18, '0'));
-}
 
 const handlers = [
   http.get('/api/nfts', async ({ request }) => {
@@ -67,11 +63,12 @@ const handlers = [
   http.get('/api/nfts/featured', () => HttpResponse.json(nfts.slice(0, 4))),
   http.get('/api/nfts/:id', async ({ params }) => {
     await delay(180);
-    const nft = nfts.find(nft => nft.id === params.id);
+    const nft = typeof params.id === 'string' ? findNftDetails(params.id) : undefined;
     return nft
       ? HttpResponse.json(nft)
       : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 });
   }),
+  ...shoppingHandlers,
 ];
 
 export const worker = setupWorker(...handlers);

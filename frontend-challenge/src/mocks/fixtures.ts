@@ -13,7 +13,7 @@ const prices = [
   '3.2', '0.95', '1.02', '2.85', '1.12', '0.7', '3.4', '1.05', '1.8',
 ];
 
-const artworkFiles = import.meta.glob<string>('../assets/nfts/*.webp', {
+export const artworkFiles = import.meta.glob<string>('../assets/nfts/*.webp', {
   eager: true,
   import: 'default',
   query: '?url',

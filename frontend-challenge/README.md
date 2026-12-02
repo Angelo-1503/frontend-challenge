@@ -26,6 +26,15 @@ O build demonstra o catálogo com MSW por padrão. Use `VITE_ENABLE_MOCKS=false`
 
 O TanStack Query usa chaves por consulta, considera os dados recentes por 30 segundos e repete erros transitórios uma vez. O Axios recebe o sinal de cancelamento do Query. Busca, filtros, ordenação e paginação ficam na URL. Preços de NFTs são strings decimais em ETH. Os mocks ordenam e comparam valores em wei com `bigint`.
 
+## Detalhes, favoritos e carrinho
+
+- A rota `/nfts/emerald-042` demonstra galeria, atributos, edições esgotadas e limite de estoque. Comprar adiciona a edição e a quantidade ao carrinho simulado.
+- O login de demonstração aceita `ana@kurio.example` ou `rui@kurio.example` com a senha fictícia `KurioDemo2026!`. O mock persiste o identificador da sessão e valida as credenciais contra um hash.
+- `GET /api/session`, `POST /api/session/login` e `POST /api/session/logout` consultam, iniciam e encerram a sessão.
+- `GET /api/favorites` e `PUT /api/favorites/:id` exigem sessão e isolam os favoritos por coletor. A alteração usa cache otimista com rollback.
+- `GET /api/cart` consulta os itens da sessão ou do visitante. `POST /api/cart/items` recebe `{ nftId, editionId, quantity }` e retorna os itens atualizados ou 409 quando a soma ultrapassa o estoque. Ao entrar, as unidades que cabem no carrinho são migradas e o excedente permanece no carrinho visitante.
+- Para reiniciar os mocks locais, remova as chaves com prefixo `kurio:` do armazenamento da aplicação.
+
 ## Artes
 
 Os nomes e os retratos seguem o Figma. Enquanto os originais estiverem pendentes, o componente de imagem usa um espaço reservado com as proporções da arte. O mapeamento aceita `src/assets/nfts/emerald.webp`, `sage.webp`, `noir.webp` e `golden.webp`.

@@ -1,0 +1,142 @@
+import { http, HttpResponse } from 'msw';
+import type { CartSelection, CollectorSession } from '../models/ShoppingModel';
+import { findNftDetails } from './detailFixtures';
+
+const collectors = [
+  { id: 'ana', email: 'ana@kurio.example' },
+  { id: 'rui', email: 'rui@kurio.example' },
+];
+const demoDigest = '93bd8263ed0d0d4c9ade37d82146503abf669e0e9e67bddd1c47245d63536f06';
+const sessionKey = 'kurio:session';
+const guestCartKey = 'kurio:cart:guest';
+
+function readList<T>(key: string): T[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeList<T>(key: string, values: T[]) {
+  localStorage.setItem(key, JSON.stringify(values));
+}
+
+function session(): CollectorSession | null {
+  const userId = localStorage.getItem(sessionKey);
+  return collectors.find(user => user.id === userId) ?? null;
+}
+
+function cartKey() {
+  const current = session();
+  return current ? 'kurio:cart:' + current.id : guestCartKey;
+}
+
+function error(message: string, status: number) {
+  return HttpResponse.json({ message }, { status });
+}
+
+async function digest(text: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function sameEdition(first: CartSelection, second: CartSelection) {
+  return first.nftId === second.nftId && first.editionId === second.editionId;
+}
+
+function mergeGuestCart() {
+  const key = cartKey();
+  const cart = readList<CartSelection>(key);
+  const remaining: CartSelection[] = [];
+  for (const item of readList<CartSelection>(guestCartKey)) {
+    const stock = findNftDetails(item.nftId)?.editions.find(edition => edition.id === item.editionId)?.available ?? 0;
+    const index = cart.findIndex(existing => sameEdition(existing, item));
+    const previous = cart[index]?.quantity ?? 0;
+    const added = Math.max(0, Math.min(item.quantity, stock - previous));
+
+    if (added > 0) {
+      const merged = { ...item, quantity: previous + added };
+      if (index < 0) cart.push(merged);
+      else cart[index] = merged;
+    }
+    if (added < item.quantity) remaining.push({ ...item, quantity: item.quantity - added });
+  }
+  writeList(key, cart);
+  writeList(guestCartKey, remaining);
+}
+
+function isCartSelection(value: unknown): value is CartSelection {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Partial<CartSelection>;
+  return typeof item.nftId === 'string' && typeof item.editionId === 'string' &&
+    typeof item.quantity === 'number' && Number.isSafeInteger(item.quantity) && item.quantity > 0;
+}
+
+export const shoppingHandlers = [
+  http.get('/api/session', () => HttpResponse.json(session())),
+  http.post('/api/session/login', async ({ request }) => {
+    const credentials = await request.json().catch(() => null) as { email?: unknown; password?: unknown } | null;
+    if (typeof credentials?.email !== 'string' || typeof credentials.password !== 'string') {
+      return error('Informe e-mail e senha.', 422);
+    }
+
+    const email = credentials.email.trim().toLowerCase();
+    const user = collectors.find(collector => collector.email === email);
+    if (!user || await digest(credentials.password) !== demoDigest) {
+      return error('E-mail ou senha inválidos.', 401);
+    }
+
+    localStorage.setItem(sessionKey, user.id);
+    mergeGuestCart();
+    return HttpResponse.json(user);
+  }),
+  http.post('/api/session/logout', () => {
+    localStorage.removeItem(sessionKey);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get('/api/favorites', () => {
+    const current = session();
+    if (!current) return error('Entre para acessar seus favoritos.', 401);
+    return HttpResponse.json(readList<string>('kurio:favorites:' + current.id));
+  }),
+  http.put('/api/favorites/:id', async ({ params, request }) => {
+    const payload = await request.json().catch(() => null) as { selected?: unknown } | null;
+    const current = session();
+    if (!current) return error('Entre para alterar seus favoritos.', 401);
+    if (typeof params.id !== 'string' || !findNftDetails(params.id)) return error('NFT não encontrado.', 404);
+    if (typeof payload?.selected !== 'boolean') return error('Seleção inválida.', 422);
+
+    const key = 'kurio:favorites:' + current.id;
+    const favorites = new Set(readList<string>(key));
+    if (payload.selected) favorites.add(params.id);
+    else favorites.delete(params.id);
+    const next = [...favorites];
+    writeList(key, next);
+    return HttpResponse.json(next);
+  }),
+  http.get('/api/cart', () => HttpResponse.json(readList<CartSelection>(cartKey()))),
+  http.post('/api/cart/items', async ({ request }) => {
+    const selection: unknown = await request.json().catch(() => null);
+    if (!isCartSelection(selection)) return error('Seleção inválida.', 422);
+
+    const nft = findNftDetails(selection.nftId);
+    if (!nft) return error('NFT não encontrado.', 404);
+    const edition = nft.editions.find(edition => edition.id === selection.editionId);
+    if (!edition) return error('Edição não encontrada.', 404);
+
+    const key = cartKey();
+    const cart = readList<CartSelection>(key);
+    const index = cart.findIndex(item => sameEdition(item, selection));
+    const quantity = selection.quantity + (cart[index]?.quantity ?? 0);
+    if (quantity > edition.available) return error('Quantidade indisponível para esta edição.', 409);
+
+    const item: CartSelection = { nftId: selection.nftId, editionId: selection.editionId, quantity };
+    if (index < 0) cart.push(item);
+    else cart[index] = item;
+    writeList(key, cart);
+    return HttpResponse.json(cart);
+  }),
+];
+

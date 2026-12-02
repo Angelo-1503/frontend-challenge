@@ -1,6 +1,5 @@
-import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, RouterProvider } from '@tanstack/react-router';
 import { Home } from '../../pages/Home';
-import { NftDetails } from '../../pages/NftDetails';
 import { parseCatalogSearch } from '../../models/NftModel';
 
 const rootRoute = createRootRoute({
@@ -23,7 +22,7 @@ const homeRoute = createRoute({
 const nftRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/nfts/$nftId',
-  component: NftDetails,
+  component: lazyRouteComponent(() => import('../../pages/NftDetails'), 'NftDetails'),
 });
 
 const router = createRouter({
