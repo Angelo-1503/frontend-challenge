@@ -44,9 +44,9 @@ test('abre a rota de detalhe e trata NFT inexistente', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: /Emerald Ape #042/ }).first().click();
   await expect(page).toHaveURL(/\/nfts\/emerald-042$/);
-  await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Emerald Ape #042', level: 1 })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Emerald Ape #042' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Emerald Ape #042', level: 1 })).toBeVisible();
   await page.goto('/nfts/inexistente');
   await expect(page.getByRole('alert')).toContainText('NFT não encontrado');
 });

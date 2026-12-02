@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { CartSelection, CollectorSession } from '../models/ShoppingModel';
 import { findNftDetails } from './detailFixtures';
+import { activeCoupon, quoteCart } from './cartQuote';
 
 const collectors = [
   { id: 'ana', email: 'ana@kurio.example' },
@@ -10,7 +11,7 @@ const demoDigest = '93bd8263ed0d0d4c9ade37d82146503abf669e0e9e67bddd1c47245d6353
 const sessionKey = 'kurio:session';
 const guestCartKey = 'kurio:cart:guest';
 
-function readList<T>(key: string): T[] {
+export function readList<T>(key: string): T[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(value) ? value : [];
@@ -19,21 +20,21 @@ function readList<T>(key: string): T[] {
   }
 }
 
-function writeList<T>(key: string, values: T[]) {
+export function writeList<T>(key: string, values: T[]) {
   localStorage.setItem(key, JSON.stringify(values));
 }
 
-function session(): CollectorSession | null {
+export function session(): CollectorSession | null {
   const userId = localStorage.getItem(sessionKey);
   return collectors.find(user => user.id === userId) ?? null;
 }
 
-function cartKey() {
+export function cartKey() {
   const current = session();
   return current ? 'kurio:cart:' + current.id : guestCartKey;
 }
 
-function error(message: string, status: number) {
+export function error(message: string, status: number) {
   return HttpResponse.json({ message }, { status });
 }
 
@@ -42,7 +43,7 @@ async function digest(text: string) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function sameEdition(first: CartSelection, second: CartSelection) {
+export function sameEdition(first: CartSelection, second: CartSelection) {
   return first.nftId === second.nftId && first.editionId === second.editionId;
 }
 
@@ -72,6 +73,30 @@ function isCartSelection(value: unknown): value is CartSelection {
   const item = value as Partial<CartSelection>;
   return typeof item.nftId === 'string' && typeof item.editionId === 'string' &&
     typeof item.quantity === 'number' && Number.isSafeInteger(item.quantity) && item.quantity > 0;
+}
+
+export function getCartQuote(key: string) {
+  return quoteCart(readList<CartSelection>(key), localStorage.getItem(key + ':coupon'));
+}
+
+function saveCartItem(selection: CartSelection, increment: boolean) {
+  const nft = findNftDetails(selection.nftId);
+  if (!nft) return error('NFT não encontrado.', 404);
+  const edition = nft.editions.find(edition => edition.id === selection.editionId);
+  if (!edition) return error('Edição não encontrada.', 404);
+
+  const key = cartKey();
+  const cart = readList<CartSelection>(key);
+  const index = cart.findIndex(item => sameEdition(item, selection));
+  if (!increment && index < 0) return error('Item não encontrado no carrinho.', 404);
+  const quantity = selection.quantity + (increment ? cart[index]?.quantity ?? 0 : 0);
+  if (quantity > edition.available) return error('Quantidade indisponível para esta edição.', 409);
+
+  const item = { ...selection, quantity };
+  if (index < 0) cart.push(item);
+  else cart[index] = item;
+  writeList(key, cart);
+  return HttpResponse.json(increment ? cart : getCartQuote(key));
 }
 
 export const shoppingHandlers = [
@@ -120,23 +145,31 @@ export const shoppingHandlers = [
   http.post('/api/cart/items', async ({ request }) => {
     const selection: unknown = await request.json().catch(() => null);
     if (!isCartSelection(selection)) return error('Seleção inválida.', 422);
-
-    const nft = findNftDetails(selection.nftId);
-    if (!nft) return error('NFT não encontrado.', 404);
-    const edition = nft.editions.find(edition => edition.id === selection.editionId);
-    if (!edition) return error('Edição não encontrada.', 404);
-
+    return saveCartItem(selection, true);
+  }),
+  http.patch('/api/cart/items', async ({ request }) => {
+    const selection: unknown = await request.json().catch(() => null);
+    if (!isCartSelection(selection)) return error('Seleção inválida.', 422);
+    return saveCartItem(selection, false);
+  }),
+  http.delete('/api/cart/items/:nftId/:editionId', ({ params }) => {
     const key = cartKey();
     const cart = readList<CartSelection>(key);
-    const index = cart.findIndex(item => sameEdition(item, selection));
-    const quantity = selection.quantity + (cart[index]?.quantity ?? 0);
-    if (quantity > edition.available) return error('Quantidade indisponível para esta edição.', 409);
+    writeList(key, cart.filter(item => item.nftId !== params.nftId || item.editionId !== params.editionId));
+    return HttpResponse.json(getCartQuote(key));
+  }),
+  http.get('/api/cart/quote', () => HttpResponse.json(getCartQuote(cartKey()))),
+  http.put('/api/cart/coupon', async ({ request }) => {
+    const payload = await request.json().catch(() => null) as { coupon?: unknown } | null;
+    if (payload?.coupon !== null && typeof payload?.coupon !== 'string') return error('Informe um cupom válido.', 422);
+    const coupon = payload.coupon?.trim().toUpperCase();
+    if (coupon === 'EXPIRADO') return error('Este cupom expirou.', 422);
+    if (coupon && coupon !== activeCoupon) return error('Cupom inválido.', 422);
 
-    const item: CartSelection = { nftId: selection.nftId, editionId: selection.editionId, quantity };
-    if (index < 0) cart.push(item);
-    else cart[index] = item;
-    writeList(key, cart);
-    return HttpResponse.json(cart);
+    const key = cartKey();
+    if (coupon) localStorage.setItem(key + ':coupon', coupon);
+    else localStorage.removeItem(key + ':coupon');
+    return HttpResponse.json(getCartQuote(key));
   }),
 ];
 

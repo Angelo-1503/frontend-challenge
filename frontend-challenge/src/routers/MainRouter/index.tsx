@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, RouterProvider } from '@tanstack/react-router';
 import { Home } from '../../pages/Home';
 import { parseCatalogSearch } from '../../models/NftModel';
+import type { CheckoutScenario } from '../../models/CheckoutModel';
 
 const rootRoute = createRootRoute({
   component: Outlet,
@@ -25,8 +26,24 @@ const nftRoute = createRoute({
   component: lazyRouteComponent(() => import('../../pages/NftDetails'), 'NftDetails'),
 });
 
+const cartRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/cart',
+  component: lazyRouteComponent(() => import('../../pages/Cart'), 'Cart'),
+});
+
+const checkoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/checkout',
+  validateSearch: (search: Record<string, unknown>): { scenario?: CheckoutScenario } => ({
+    scenario: search.scenario === 'declined' || search.scenario === 'timeout' || search.scenario === 'connection-refused'
+      ? search.scenario : undefined,
+  }),
+  component: lazyRouteComponent(() => import('../../pages/Checkout'), 'Checkout'),
+});
+
 const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, nftRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, nftRoute, cartRoute, checkoutRoute]),
   scrollRestoration: true,
 });
 

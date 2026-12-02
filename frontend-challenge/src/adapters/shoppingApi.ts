@@ -1,5 +1,5 @@
 import { http } from './http';
-import type { CartSelection, CollectorSession, Credentials } from '../models/ShoppingModel';
+import type { CartQuote, CartSelection, CollectorSession, Credentials } from '../models/ShoppingModel';
 
 export async function fetchSession(signal: AbortSignal) {
   const { data } = await http.get<CollectorSession | null>('/session', { signal });
@@ -28,6 +28,26 @@ export async function addCartItem(selection: CartSelection) {
 
 export async function fetchCart(signal: AbortSignal) {
   const { data } = await http.get<CartSelection[]>('/cart', { signal });
+  return data;
+}
+
+export async function fetchCartQuote(signal: AbortSignal) {
+  const { data } = await http.get<CartQuote>('/cart/quote', { signal });
+  return data;
+}
+
+export async function updateCartItem(selection: CartSelection) {
+  const { data } = await http.patch<CartQuote>('/cart/items', selection);
+  return data;
+}
+
+export async function removeCartItem({ nftId, editionId }: Pick<CartSelection, 'nftId' | 'editionId'>) {
+  const { data } = await http.delete<CartQuote>('/cart/items/' + encodeURIComponent(nftId) + '/' + encodeURIComponent(editionId));
+  return data;
+}
+
+export async function updateCartCoupon(coupon: string | null) {
+  const { data } = await http.put<CartQuote>('/cart/coupon', { coupon });
   return data;
 }
 

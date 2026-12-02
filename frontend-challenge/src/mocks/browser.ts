@@ -5,6 +5,9 @@ import { priceInWei, weiPerEth } from '../utils/eth';
 import { nfts } from './fixtures';
 import { findNftDetails } from './detailFixtures';
 import { shoppingHandlers } from './shoppingHandlers';
+import { marketHandlers } from './marketHandlers';
+import { checkoutHandlers } from './checkoutHandlers';
+import { marketCatalogItem } from './detailFixtures';
 
 const pageSize = 9;
 const failuresByRequest = new Map<string, number>();
@@ -31,7 +34,7 @@ const handlers = [
     const query = search.q?.toLocaleLowerCase('pt-BR');
     const maxPrice = search.maxPrice === undefined ? undefined : BigInt(search.maxPrice) * weiPerEth;
 
-    const matches = (scenario === 'empty' ? [] : nfts).filter((nft, index) =>
+    const matches = (scenario === 'empty' ? [] : nfts.map(marketCatalogItem)).filter((nft, index) =>
       (!query || (nft.title + ' ' + nft.collection).toLocaleLowerCase('pt-BR').includes(query)) &&
       (!search.collection || nft.collection === search.collection) &&
       (!search.rarity || nft.rarity === search.rarity) &&
@@ -60,7 +63,7 @@ const handlers = [
       pages: Math.ceil(matches.length / pageSize),
     });
   }),
-  http.get('/api/nfts/featured', () => HttpResponse.json(nfts.slice(0, 4))),
+  http.get('/api/nfts/featured', () => HttpResponse.json(nfts.slice(0, 4).map(marketCatalogItem))),
   http.get('/api/nfts/:id', async ({ params }) => {
     await delay(180);
     const nft = typeof params.id === 'string' ? findNftDetails(params.id) : undefined;
@@ -69,6 +72,8 @@ const handlers = [
       : HttpResponse.json({ message: 'NFT não encontrado.' }, { status: 404 });
   }),
   ...shoppingHandlers,
+  ...marketHandlers,
+  ...checkoutHandlers,
 ];
 
 export const worker = setupWorker(...handlers);

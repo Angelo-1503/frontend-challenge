@@ -1,0 +1,76 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+async function addEmeraldToCart(page: Page) {
+  await page.goto('/nfts/emerald-042');
+  await page.getByRole('button', { name: 'Comprar NFT' }).click();
+  await page.getByRole('link', { name: 'Ver carrinho' }).click();
+  await expect(page.getByRole('heading', { name: 'Carrinho de NFTs' })).toBeVisible();
+}
+
+test('edita quantidades, aplica cupom, persiste após reload e remove o item', async ({ page }) => {
+  await addEmeraldToCart(page);
+  const total = page.getByTestId('cart-total');
+  await expect(total).toHaveText('1.206 ETH');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Aumentar quantidade' }).click();
+  await expect(total).toHaveText('2.396 ETH');
+
+  const code = page.getByLabel('Cupom de desconto');
+  const apply = page.getByRole('button', { name: 'Aplicar' });
+  await code.fill('invalido');
+  await apply.click();
+  await expect(page.getByRole('alert')).toHaveText('Cupom inválido.');
+  await code.fill('expirado');
+  await apply.click();
+  await expect(page.getByRole('alert')).toHaveText('Este cupom expirou.');
+  await code.fill('kurio10');
+  await apply.click();
+  await expect(total).toHaveText('2.158 ETH');
+
+  await page.reload();
+  await expect(total).toHaveText('2.158 ETH');
+  await page.getByRole('button', { name: 'Remover cupom' }).click();
+  await expect(total).toHaveText('2.396 ETH');
+  await page.getByRole('button', { name: 'Diminuir quantidade' }).click();
+  await expect(total).toHaveText('1.206 ETH');
+  await page.getByRole('button', { name: /Remover Emerald Ape/ }).click();
+  await expect(page.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible();
+});
+
+test('preserva os itens do visitante ao entrar', async ({ page }) => {
+  await addEmeraldToCart(page);
+  await page.getByRole('link', { name: 'Ver Emerald Ape #042' }).click();
+  await page.getByRole('button', { name: 'Entrar para favoritar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Entrar na Kurio' });
+  await dialog.getByLabel('E-mail').fill('ana@kurio.example');
+  await dialog.getByLabel('Senha').fill('KurioDemo2026!');
+  await dialog.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Adicionar aos favoritos' })).toBeEnabled();
+  await page.goto('/cart');
+  await expect(page.getByTestId('cart-total')).toHaveText('1.206 ETH');
+});
+
+test('recalcula a cotação ao receber preço e estoque novos por Socket.IO', async ({ page }) => {
+  await addEmeraldToCart(page);
+  await expect(page.getByTestId('cart-total')).toHaveText('1.206 ETH');
+
+  const status = await page.evaluate(async () => {
+    const response = await fetch('/api/mock/nfts/emerald-042/editions/limited-50', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price: '2', available: 0 }),
+    });
+    return response.status;
+  });
+
+  expect(status).toBe(200);
+  await expect(page.getByTestId('cart-total')).toHaveText('2.016 ETH');
+  await expect(page.getByText('Preço ou estoque atualizado. Confira a cotação do carrinho.')).toBeVisible();
+  await expect(page.getByText('Edição esgotada.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aumentar quantidade' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByTestId('cart-total')).toHaveText('2.016 ETH');
+  await expect(page.getByText('Edição esgotada.')).toBeVisible();
+});
+

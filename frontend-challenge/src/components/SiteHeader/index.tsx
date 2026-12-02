@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, House, Search } from 'lucide-react';
+import { ArrowUpRight, House, Search, ShoppingCart } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Button } from '../ui/Button';
@@ -49,6 +49,9 @@ export function SiteHeader({ search, onSearch, filters }: SiteHeaderProps) {
         />
       </form>
       {filters}
+      <Button asChild size='icon' variant='ghost' className='hidden sm:inline-flex'>
+        <Link to='/cart' aria-label='Carrinho'><ShoppingCart size={20} aria-hidden /></Link>
+      </Button>
     </header>
   );
 }
@@ -67,6 +70,9 @@ export function MobileNavigation() {
       </Button>
       <Button asChild size='icon' variant='ghost'>
         <a href='#curadoria' aria-label='Curadoria'><ArrowUpRight size={20} aria-hidden /></a>
+      </Button>
+      <Button asChild size='icon' variant='ghost'>
+        <Link to='/cart' aria-label='Carrinho'><ShoppingCart size={20} aria-hidden /></Link>
       </Button>
     </nav>
   );

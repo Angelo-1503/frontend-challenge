@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import axios from 'axios';
 import { Minus, Plus, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
@@ -28,6 +29,7 @@ export function NftPurchase({ nft, session }: { nft: NftDetails; session: Collec
     onSuccess: items => {
       client.setQueryData(cartKey, items);
       setQuantity(1);
+      return client.invalidateQueries({ queryKey: ['cart-quote', session?.id ?? 'guest'] });
     },
     onError: () => client.invalidateQueries({ queryKey: cartKey }),
   });
@@ -95,7 +97,12 @@ export function NftPurchase({ nft, session }: { nft: NftDetails; session: Collec
           Não foi possível consultar o carrinho. <button type='button' onClick={() => void cart.refetch()} className='underline'>Tentar novamente</button>
         </p>
       )}
-      {add.isSuccess && <p role='status' className='text-sm text-text-accent'>NFT adicionado ao carrinho.</p>}
+      {add.isSuccess && (
+        <div className='flex flex-wrap items-center gap-3 text-sm text-text-accent'>
+          <p role='status'>NFT adicionado ao carrinho.</p>
+          <Link to='/cart' className='underline underline-offset-4'>Ver carrinho</Link>
+        </div>
+      )}
       {add.isError && (
         <p role='alert' className='text-sm text-text-coral'>
           {axios.isAxiosError(add.error) && add.error.response?.status === 409

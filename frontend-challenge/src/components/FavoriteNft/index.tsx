@@ -45,6 +45,7 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
     onSuccess: user => {
       client.removeQueries({ queryKey: ['favorites'] });
       client.removeQueries({ queryKey: ['cart'] });
+      client.removeQueries({ queryKey: ['cart-quote'] });
       client.setQueryData(['session'], user);
       setOpen(false);
     },

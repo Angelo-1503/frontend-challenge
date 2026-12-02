@@ -35,6 +35,23 @@ O TanStack Query usa chaves por consulta, considera os dados recentes por 30 seg
 - `GET /api/cart` consulta os itens da sessão ou do visitante. `POST /api/cart/items` recebe `{ nftId, editionId, quantity }` e retorna os itens atualizados ou 409 quando a soma ultrapassa o estoque. Ao entrar, as unidades que cabem no carrinho são migradas e o excedente permanece no carrinho visitante.
 - Para reiniciar os mocks locais, remova as chaves com prefixo `kurio:` do armazenamento da aplicação.
 
+## Cotação e tempo real
+
+- Em `/cart`, o resumo usa a resposta de `GET /api/cart/quote`. A API devolve preços e totais em ETH como strings decimais, calculados em wei.
+- `PATCH /api/cart/items` define a quantidade de um item existente. `DELETE /api/cart/items/:nftId/:editionId` remove a edição. Ambos retornam a cotação atualizada.
+- `PUT /api/cart/coupon` recebe `{ coupon }`. Use `KURIO10` para 10% de desconto, `EXPIRADO` para simular vencimento e `null` para remover o cupom. A taxa da simulação é 0.016 ETH para carrinhos com itens.
+- O cliente Socket.IO usa WebSocket com o namespace padrão. O MSW intercepta a conexão via `@mswjs/socket.io-binding`. O evento público `nft.updated` traz `{ id, resource, version }`. Eventos antigos ou duplicados são ignorados, e a conexão ou reconexão reconcilia os recursos ativos por REST.
+- Para simular alteração, abra o carrinho com Emerald Ape na edição 1/50 e envie `PATCH /api/mock/nfts/emerald-042/editions/limited-50` com `{ "price": "2", "available": 0 }`. O mock altera a mesma fonte usada pela cotação e publica o evento pelo socket. A simulação é local à aba e usa `sessionStorage` para manter essas alterações ao recarregar. Remova `kurio:market` desse armazenamento para restaurar o mercado.
+
+## Pagamento simulado
+
+- `/checkout` exige sessão. As carteiras Principal e Reserva são fixtures da conta e oferecem as redes Ethereum e Polygon.
+- `GET /api/wallets`, `POST /api/wallets/connect` e `POST /api/wallets/disconnect` simulam a consulta e a conexão da carteira, sem rede blockchain.
+- `POST /api/orders` exige `Idempotency-Key`, revalida a cotação e registra um snapshot do pedido. `GET /api/orders/:id` é privado e acompanha o processamento até confirmar ou recusar.
+- `/checkout?scenario=connection-refused` recusa a conexão da carteira. `?scenario=declined` recusa o pedido após a revisão. `?scenario=timeout` simula perda da resposta do primeiro envio com o pedido já criado.
+- A tentativa é preservada em `sessionStorage` por conta. **Recuperar pedido** repete a chave e os dados do envio original. O mock entrega o mesmo pedido e só remove do carrinho as quantidades do snapshot se a simulação confirmar.
+- O estado do pedido é consultado periodicamente via REST e reaparece após recarregar. A confirmação exibe o recibo a partir do snapshot. A tela dedicada de confirmação e o evento privado de pedido ficam para a etapa seguinte.
+
 ## Artes
 
 Os nomes e os retratos seguem o Figma. Enquanto os originais estiverem pendentes, o componente de imagem usa um espaço reservado com as proporções da arte. O mapeamento aceita `src/assets/nfts/emerald.webp`, `sage.webp`, `noir.webp` e `golden.webp`.

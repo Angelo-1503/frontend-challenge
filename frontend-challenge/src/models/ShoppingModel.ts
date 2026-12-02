@@ -14,3 +14,26 @@ export interface Credentials {
   password: string;
 }
 
+export interface CartLine extends CartSelection {
+  title: string;
+  image: string | null;
+  edition: string;
+  available: number;
+  unitPrice: string;
+  total: string;
+  marketVersion: number;
+}
+
+export interface CartQuote {
+  items: CartLine[];
+  coupon: string | null;
+  subtotal: string;
+  discount: string;
+  networkFee: string;
+  total: string;
+}
+
+export interface ShoppingError {
+  message: string;
+}
+
