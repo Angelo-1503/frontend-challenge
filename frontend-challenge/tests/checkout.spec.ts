@@ -37,7 +37,19 @@ test('revisa e confirma pedido com recibo e limpa o carrinho', async ({ page }) 
   await page.reload();
   await expect(page.getByText('Pedido confirmado')).toBeVisible();
   expect(sent).toHaveLength(1);
-  await expect(page.getByText(/^Transação simulada 0x/)).toBeVisible();
+  await expect(page).toHaveURL(/\/orders\/[\w-]+$/);
+  await expect(page.getByText(/^0x[\da-f]+$/i)).toBeVisible();
+  await expect(page.getByText('1.206 ETH')).toBeVisible();
+  await page.evaluate(async () => {
+    const response = await fetch('/api/mock/nfts/emerald-042/editions/limited-50', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price: '2' }),
+    });
+    if (!response.ok) throw new Error('Falha ao alterar a cotação da fixture');
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pedido confirmado' })).toBeVisible();
   await expect(page.getByText('1.206 ETH')).toBeVisible();
   await page.getByRole('link', { name: 'Voltar ao carrinho' }).click();
   await expect(page.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible();
@@ -63,9 +75,28 @@ test('preserva o carrinho quando o pagamento é recusado', async ({ page }) => {
   await openCheckout(page, 'declined');
   await review(page);
   await page.getByRole('button', { name: 'Confirmar pagamento' }).click();
-  await expect(page.getByText('Pagamento recusado')).toBeVisible();
+  // A janela é menor que o intervalo REST de contingência (5 s).
+  await expect(page.getByText('Pagamento recusado')).toBeVisible({ timeout: 4200 });
   await page.getByRole('link', { name: 'Voltar ao carrinho' }).click();
   await expect(page.getByTestId('cart-total')).toHaveText('1.206 ETH');
+});
+
+test('mantém o recibo privado ao sair e entrar com outra conta', async ({ page }) => {
+  await openCheckout(page);
+  await review(page);
+  await page.getByRole('button', { name: 'Confirmar pagamento' }).click();
+  await expect(page.getByRole('heading', { name: 'Pedido confirmado' })).toBeVisible();
+  await page.evaluate(async () => {
+    const response = await fetch('/api/session/logout', { method: 'POST' });
+    if (!response.ok) throw new Error('Falha ao encerrar a sessão de teste');
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Entrar na Kurio' })).toBeVisible();
+  await page.getByLabel('E-mail da conta').fill('rui@kurio.example');
+  await page.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible();
+  await expect(page.getByText('1.206 ETH')).toHaveCount(0);
 });
 
 test('exige nova revisão quando a cotação muda durante o pagamento', async ({ page }) => {

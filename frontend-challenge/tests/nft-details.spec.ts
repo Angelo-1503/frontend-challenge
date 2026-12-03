@@ -45,15 +45,15 @@ test('calcula o total e respeita o estoque mesmo após atualizar a página', asy
 
 test('pede login e persiste a inclusão e a remoção dos favoritos', async ({ page }) => {
   await page.goto(nftRoute);
-  await page.getByRole('button', { name: 'Entrar para favoritar' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Entrar na Kurio' });
-  await dialog.getByLabel('E-mail').fill('ana@kurio.example');
-  await dialog.getByLabel('Senha').fill('incorrect');
-  await dialog.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('E-mail ou senha inválidos.');
+  await page.getByRole('link', { name: 'Entrar para favoritar' }).click();
+  const login = page.getByRole('region', { name: 'Entrar na Kurio' });
+  await login.getByLabel('E-mail da conta').fill('ana@kurio.example');
+  await login.getByLabel('Senha', { exact: true }).fill('incorrect');
+  await login.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(login.getByRole('alert')).toHaveText('E-mail ou senha inválidos.');
 
-  await dialog.getByLabel('Senha').fill('KurioDemo2026!');
-  await dialog.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await login.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
+  await login.getByRole('button', { name: 'Entrar', exact: true }).click();
   const add = page.getByRole('button', { name: 'Adicionar aos favoritos' });
   const remove = page.getByRole('button', { name: 'Remover dos favoritos' });
 

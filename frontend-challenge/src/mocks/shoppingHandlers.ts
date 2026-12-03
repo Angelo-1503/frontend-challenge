@@ -9,6 +9,7 @@ const collectors = [
 ];
 const demoDigest = '93bd8263ed0d0d4c9ade37d82146503abf669e0e9e67bddd1c47245d63536f06';
 const sessionKey = 'kurio:session';
+const sessionDuration = 60 * 60 * 1000;
 const guestCartKey = 'kurio:cart:guest';
 
 export function readList<T>(key: string): T[] {
@@ -25,8 +26,23 @@ export function writeList<T>(key: string, values: T[]) {
 }
 
 export function session(): CollectorSession | null {
-  const userId = localStorage.getItem(sessionKey);
-  return collectors.find(user => user.id === userId) ?? null;
+  const stored = localStorage.getItem(sessionKey);
+  if (!stored) return null;
+  const previous = collectors.find(user => user.id === stored);
+  if (previous) return startSession(previous);
+  try {
+    const { id, expiresAt } = JSON.parse(stored) as Partial<CollectorSession>;
+    const user = collectors.find(user => user.id === id);
+    return user && typeof expiresAt === 'number' && expiresAt > Date.now() ? { ...user, expiresAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+function startSession(user: (typeof collectors)[number]): CollectorSession {
+  const expiresAt = Date.now() + sessionDuration;
+  localStorage.setItem(sessionKey, JSON.stringify({ id: user.id, expiresAt }));
+  return { ...user, expiresAt };
 }
 
 export function cartKey() {
@@ -113,11 +129,13 @@ export const shoppingHandlers = [
       return error('E-mail ou senha inválidos.', 401);
     }
 
-    localStorage.setItem(sessionKey, user.id);
+    const current = startSession(user);
     mergeGuestCart();
-    return HttpResponse.json(user);
+    return HttpResponse.json(current);
   }),
   http.post('/api/session/logout', () => {
+    const current = session();
+    if (current) sessionStorage.removeItem('kurio:wallet-connection:' + current.id);
     localStorage.removeItem(sessionKey);
     return new HttpResponse(null, { status: 204 });
   }),

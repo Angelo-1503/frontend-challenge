@@ -11,6 +11,10 @@ export async function signIn(credentials: Credentials) {
   return data;
 }
 
+export async function signOut() {
+  await http.post('/session/logout');
+}
+
 export async function fetchFavorites(signal: AbortSignal) {
   const { data } = await http.get<string[]>('/favorites', { signal });
   return data;

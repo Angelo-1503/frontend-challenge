@@ -1,7 +1,17 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, RouterProvider } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, RouterProvider } from '@tanstack/react-router';
 import { Home } from '../../pages/Home';
 import { parseCatalogSearch } from '../../models/NftModel';
 import type { CheckoutScenario } from '../../models/CheckoutModel';
+import { queryClient } from '../../state/queryClient';
+import { sessionOptions } from '../../state/session';
+import { loginReturnTo } from '../../utils/loginReturnTo';
+
+async function requireSession({ location }: { location: { href: string } }) {
+  const session = await queryClient.ensureQueryData(sessionOptions);
+  if (!session || session.expiresAt <= Date.now()) {
+    throw redirect({ to: '/login', search: { returnTo: location.href }, replace: true });
+  }
+}
 
 const rootRoute = createRootRoute({
   component: Outlet,
@@ -35,6 +45,7 @@ const cartRoute = createRoute({
 const checkoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/checkout',
+  beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>): { scenario?: CheckoutScenario } => ({
     scenario: search.scenario === 'declined' || search.scenario === 'timeout' || search.scenario === 'connection-refused'
       ? search.scenario : undefined,
@@ -42,8 +53,22 @@ const checkoutRoute = createRoute({
   component: lazyRouteComponent(() => import('../../pages/Checkout'), 'Checkout'),
 });
 
+const orderRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/orders/$orderId',
+  beforeLoad: requireSession,
+  component: lazyRouteComponent(() => import('../../pages/OrderConfirmation'), 'OrderConfirmation'),
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  validateSearch: (search: Record<string, unknown>): { returnTo?: string } => ({ returnTo: loginReturnTo(search.returnTo) }),
+  component: lazyRouteComponent(() => import('../../pages/Login'), 'Login'),
+});
+
 const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, nftRoute, cartRoute, checkoutRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, nftRoute, cartRoute, checkoutRoute, orderRoute, loginRoute]),
   scrollRestoration: true,
 });
 

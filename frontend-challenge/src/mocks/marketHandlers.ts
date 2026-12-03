@@ -3,22 +3,42 @@ import { http, HttpResponse, ws } from 'msw';
 import type { MarketEvent } from '../models/MarketModel';
 import { findNftDetails } from './detailFixtures';
 import { updateMarket } from './marketState';
+import { session } from './shoppingHandlers';
+import type { Order } from '../models/CheckoutModel';
 
 const marketUrl = new URL('/', location.origin);
 marketUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 // O MSW remove o prefixo /socket.io/ antes de comparar a URL.
 const marketSocket = ws.link(marketUrl.href);
 const subscribers = new Set<(event: MarketEvent) => void>();
+const orderSubscribers = new Set<(owner: string, event: MarketEvent) => void>();
+
+export function publishOrderUpdate(owner: string, order: Order) {
+  const event = { id: order.id + ':2', resource: order.id, version: 2 };
+  for (const send of orderSubscribers) send(owner, event);
+}
 
 export const marketHandlers = [
   marketSocket.addEventListener('connection', connection => {
     const { client } = toSocketIo(connection);
     const send = (event: MarketEvent) => client.emit('nft.updated', event);
+    let subscription: { owner: string; orderId: string } | undefined;
+    client.on('order.subscribe', (_event, orderId: unknown) => {
+      const current = session();
+      subscription = current && typeof orderId === 'string' ? { owner: current.id, orderId } : undefined;
+    });
+    const sendOrder = (owner: string, event: MarketEvent) => {
+      if (subscription?.owner === owner && subscription.orderId === event.resource && session()?.id === owner) {
+        client.emit('order.updated', event);
+      }
+    };
     const heartbeat = setInterval(() => connection.client.send('2'), 25_000);
     subscribers.add(send);
+    orderSubscribers.add(sendOrder);
     connection.client.addEventListener('close', () => {
       clearInterval(heartbeat);
       subscribers.delete(send);
+      orderSubscribers.delete(sendOrder);
     }, { once: true });
   }),
   http.patch('/api/mock/nfts/:id/editions/:editionId', async ({ request, params }) => {

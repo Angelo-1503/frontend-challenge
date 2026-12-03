@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi, Link, Navigate, useRouter } from '@tanstack/react-router';
 import axios from 'axios';
 import { ChevronLeft, Wallet as WalletIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -7,17 +7,19 @@ import type { FormEvent } from 'react';
 import { connectWallet, disconnectWallet, fetchOrder, fetchWallets, submitOrder } from '../../adapters/checkoutApi';
 import { fetchCartQuote, fetchSession } from '../../adapters/shoppingApi';
 import { CheckoutQuote } from '../../components/CheckoutQuote';
-import { CheckoutSignIn } from '../../components/CheckoutSignIn';
 import { Button } from '../../components/ui/Button';
+import { useOrderUpdates } from '../../hooks/useOrderUpdates';
 import { networks } from '../../models/CheckoutModel';
 import type { CheckoutInput, CheckoutScenario, Network } from '../../models/CheckoutModel';
 import type { CollectorSession, ShoppingError } from '../../models/ShoppingModel';
+import { replaceSession } from '../../state/session';
 
 const checkout = getRouteApi('/checkout');
 const fieldClass = 'min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm';
 const layout = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]';
 
 type Attempt = { key: string; input: CheckoutInput; scenario?: CheckoutScenario; id?: string };
+type Draft = Pick<CheckoutInput, 'name' | 'email' | 'walletId' | 'network'>;
 
 function requestMessage(error: unknown, fallback: string) {
   return axios.isAxiosError<ShoppingError>(error) ? error.response?.data?.message ?? fallback : fallback;
@@ -27,21 +29,24 @@ function requestStatus(error: unknown) {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
-function restoreAttempt(key: string): Attempt | null {
-  try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Attempt | null; }
+function restoreCheckoutState<T>(key: string): T | null {
+  try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as T | null; }
   catch { return null; }
 }
 
 function Payment({ session, scenario }: { session: CollectorSession; scenario?: CheckoutScenario }) {
   const client = useQueryClient();
+  const navigate = checkout.useNavigate();
   const quoteKey = ['cart-quote', session.id];
   const attemptKey = 'kurio:checkout:' + session.id;
-  const [attempt, setAttempt] = useState(() => restoreAttempt(attemptKey));
+  const draftKey = 'kurio:checkout-draft:' + session.id;
+  const [attempt, setAttempt] = useState(() => restoreCheckoutState<Attempt>(attemptKey));
+  const [draft] = useState(() => restoreCheckoutState<Draft>(draftKey));
   const [review, setReview] = useState<CheckoutInput | null>(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState(session.email);
-  const [walletId, setWalletId] = useState('primary');
-  const [network, setNetwork] = useState<Network>('Ethereum');
+  const [name, setName] = useState(draft?.name ?? '');
+  const [email, setEmail] = useState(draft?.email ?? session.email);
+  const [walletId, setWalletId] = useState(draft?.walletId ?? 'primary');
+  const [network, setNetwork] = useState<Network>(draft?.network ?? 'Ethereum');
   const [connected, setConnected] = useState(false);
   const [outdated, setOutdated] = useState(false);
   const sending = useRef(false);
@@ -56,9 +61,10 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   const order = useQuery({
     queryKey: ['order', session.id, orderId],
     queryFn: orderId ? ({ signal }) => fetchOrder(orderId, signal) : skipToken,
-    refetchInterval: query => query.state.data?.status === 'pending' ? 800 : false,
+    refetchInterval: query => query.state.data?.status === 'pending' ? 5000 : false,
   });
   const orderStatus = order.data?.status;
+  useOrderUpdates(session.id, orderStatus === 'pending' ? orderId : undefined);
 
   function persist(next: Attempt | null) {
     if (next) sessionStorage.setItem(attemptKey, JSON.stringify(next));
@@ -67,27 +73,28 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   }
 
   useEffect(() => {
-    if (orderStatus === 'confirmed') {
+    sessionStorage.setItem(draftKey, JSON.stringify({ name, email, walletId, network }));
+  }, [draftKey, name, email, walletId, network]);
+
+  useEffect(() => {
+    if (orderStatus === 'confirmed' && orderId) {
       void client.invalidateQueries({ queryKey: ['cart', session.id] });
       void client.invalidateQueries({ queryKey: quoteKeyFor(session.id) });
+      sessionStorage.removeItem(attemptKey);
+      sessionStorage.removeItem(draftKey);
+      void navigate({ to: '/orders/$orderId', params: { orderId }, replace: true });
     }
-  }, [orderStatus, client, session.id]);
+  }, [orderStatus, orderId, client, session.id, attemptKey, draftKey, navigate]);
 
   function recoverSession(error: unknown) {
     if (requestStatus(error) === 401) {
-      client.setQueryData(['session'], null);
-      for (const key of ['wallets', 'order', 'cart', 'cart-quote', 'favorites']) {
-        client.removeQueries({ queryKey: [key] });
-      }
+      replaceSession(client, null);
     }
   }
 
   useEffect(() => {
     if ([order.error, wallets.error].some(error => requestStatus(error) === 401)) {
-      client.setQueryData(['session'], null);
-      for (const key of ['wallets', 'order', 'cart', 'cart-quote', 'favorites']) {
-        client.removeQueries({ queryKey: [key] });
-      }
+      replaceSession(client, null);
     }
   }, [client, order.error, wallets.error]);
 
@@ -152,14 +159,14 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   if (attempt) {
     if (order.data) {
       const current = order.data;
+      if (current.status === 'confirmed') return null;
       return (
         <div className={layout}>
           <section className='space-y-4 rounded-xl border border-border bg-card p-5'>
             <h2 className='text-xl font-bold' role='status'>
-              {current.status === 'confirmed' ? 'Pedido confirmado' : current.status === 'declined' ? 'Pagamento recusado' : 'Pedido em processamento'}
+              {current.status === 'declined' ? 'Pagamento recusado' : 'Pedido em processamento'}
             </h2>
             <p className='text-sm text-text-secondary'>Pedido {current.id}</p>
-            {current.transaction && <p className='break-all text-sm text-text-secondary'>Transação simulada {current.transaction}</p>}
             <p className='text-sm text-text-secondary'>Rede {current.network} · Carteira {current.wallet.label}</p>
             {current.status === 'pending' && (
               <p className='text-sm text-text-secondary'>
@@ -171,9 +178,6 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
                 <p className='text-sm text-text-secondary'>Seus NFTs continuam no carrinho.</p>
                 <Button onClick={restart}>Revisar pagamento</Button>
               </>
-            )}
-            {current.status === 'confirmed' && (
-              <Button asChild><Link to='/' onClick={() => persist(null)}>Voltar ao catálogo</Link></Button>
             )}
           </section>
           <CheckoutQuote quote={current.quote} />
@@ -291,6 +295,8 @@ function quoteKeyFor(owner: string) {
 
 export function Checkout() {
   const { scenario } = checkout.useSearch();
+  const router = useRouter();
+  const returnTo = router.buildLocation({ to: '/checkout', search: { scenario } }).href;
   const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => fetchSession(signal) });
 
   return (
@@ -303,7 +309,9 @@ export function Checkout() {
       </header>
       {session.isPending && <div role='status' className='skeleton h-48 rounded-xl'><span className='sr-only'>Carregando sessão…</span></div>}
       {session.isError && <div role='alert' className='space-y-3'><p>Não foi possível carregar a sessão.</p><Button onClick={() => void session.refetch()}>Tentar novamente</Button></div>}
-      {session.isSuccess && (session.data ? <Payment key={session.data.id} session={session.data} scenario={scenario} /> : <CheckoutSignIn />)}
+      {session.isSuccess && (session.data
+        ? <Payment key={session.data.id} session={session.data} scenario={scenario} />
+        : <Navigate to='/login' search={{ returnTo }} replace />)}
     </main>
   );
 }

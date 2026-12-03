@@ -3,6 +3,7 @@ import { networks } from '../models/CheckoutModel';
 import type { CheckoutInput, Network, Order, Wallet } from '../models/CheckoutModel';
 import type { CartSelection } from '../models/ShoppingModel';
 import { cartKey, error, getCartQuote, readList, sameEdition, session, writeList } from './shoppingHandlers';
+import { publishOrderUpdate } from './marketHandlers';
 
 interface StoredOrder {
   key: string;
@@ -11,6 +12,8 @@ interface StoredOrder {
   settleAt: number;
   order: Order;
 }
+
+const settlementTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function walletsFor(owner: string): Wallet[] {
   return [
@@ -42,9 +45,11 @@ function settleOrders(owner: string, key: string) {
   if (!entries.some(entry => entry.order.status === 'pending' && entry.settleAt <= Date.now())) return entries;
 
   let cart = readList<CartSelection>(key);
+  const updated: Order[] = [];
   for (const entry of entries) {
     if (entry.order.status !== 'pending' || entry.settleAt > Date.now()) continue;
     entry.order.status = entry.outcome;
+    updated.push(entry.order);
     if (entry.outcome === 'declined') continue;
     entry.order.transaction = '0x' + entry.order.id.replaceAll('-', '');
     cart = cart.flatMap(item => {
@@ -56,7 +61,17 @@ function settleOrders(owner: string, key: string) {
   writeList(key, cart);
   if (!cart.length) localStorage.removeItem(key + ':coupon');
   writeList(ordersKey(owner), entries);
+  for (const order of updated) publishOrderUpdate(owner, order);
   return entries;
+}
+
+function scheduleSettlement(owner: string, key: string, entry: StoredOrder) {
+  if (entry.order.status !== 'pending' || settlementTimers.has(entry.order.id)) return;
+  const timer = setTimeout(() => {
+    settlementTimers.delete(entry.order.id);
+    settleOrders(owner, key);
+  }, Math.max(0, entry.settleAt - Date.now()));
+  settlementTimers.set(entry.order.id, timer);
 }
 
 export const checkoutHandlers = [
@@ -94,6 +109,7 @@ export const checkoutHandlers = [
     const entries = settleOrders(current.id, userCart);
     const existing = entries.find(entry => entry.key === key);
     if (existing) {
+      scheduleSettlement(current.id, userCart, existing);
       return JSON.stringify(existing.input) === JSON.stringify(input)
         ? HttpResponse.json(existing.order)
         : error('Esta tentativa já está vinculada a outro pedido.', 409);
@@ -122,8 +138,10 @@ export const checkoutHandlers = [
       network: input.network,
       transaction: null,
     };
-    entries.push({ key, input, outcome: scenario === 'declined' ? 'declined' : 'confirmed', settleAt: Date.now() + 2400, order });
+    const entry: StoredOrder = { key, input, outcome: scenario === 'declined' ? 'declined' : 'confirmed', settleAt: Date.now() + 2400, order };
+    entries.push(entry);
     writeList(ordersKey(current.id), entries);
+    scheduleSettlement(current.id, userCart, entry);
     return scenario === 'timeout'
       ? error('A resposta do pedido demorou. Consulte a mesma tentativa.', 504)
       : HttpResponse.json(order, { status: 202 });
@@ -131,7 +149,9 @@ export const checkoutHandlers = [
   http.get('/api/orders/:id', ({ params }) => {
     const current = session();
     if (!current) return error('Sessão expirada. Entre novamente.', 401);
-    const entry = settleOrders(current.id, cartKey()).find(entry => entry.order.id === params.id);
+    const key = cartKey();
+    const entry = settleOrders(current.id, key).find(entry => entry.order.id === params.id);
+    if (entry) scheduleSettlement(current.id, key, entry);
     return entry ? HttpResponse.json(entry.order) : error('Pedido não encontrado.', 404);
   }),
 ];

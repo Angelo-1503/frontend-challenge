@@ -3,6 +3,7 @@ import { ArrowUpRight, House, Search, ShoppingCart } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Button } from '../ui/Button';
+import { AccountAccess } from '../AccountAccess';
 
 interface SiteHeaderProps {
   search: string;
@@ -52,6 +53,7 @@ export function SiteHeader({ search, onSearch, filters }: SiteHeaderProps) {
       <Button asChild size='icon' variant='ghost' className='hidden sm:inline-flex'>
         <Link to='/cart' aria-label='Carrinho'><ShoppingCart size={20} aria-hidden /></Link>
       </Button>
+      <div className='hidden sm:block'><AccountAccess /></div>
     </header>
   );
 }
@@ -74,6 +76,7 @@ export function MobileNavigation() {
       <Button asChild size='icon' variant='ghost'>
         <Link to='/cart' aria-label='Carrinho'><ShoppingCart size={20} aria-hidden /></Link>
       </Button>
+      <AccountAccess />
     </nav>
   );
 }

@@ -7,6 +7,7 @@ export interface CartSelection {
 export interface CollectorSession {
   id: string;
   email: string;
+  expiresAt: number;
 }
 
 export interface Credentials {

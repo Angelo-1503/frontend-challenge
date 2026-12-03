@@ -45,12 +45,15 @@ O TanStack Query usa chaves por consulta, considera os dados recentes por 30 seg
 
 ## Pagamento simulado
 
+- A rota `/login` recebe `returnTo` com uma rota interna e retoma checkout, favoritos ou recibo depois da autenticação. A sessão de demonstração expira após uma hora. Sair limpa o cache privado, e o rascunho do checkout permanece na aba por conta para retomada após expiração.
+
 - `/checkout` exige sessão. As carteiras Principal e Reserva são fixtures da conta e oferecem as redes Ethereum e Polygon.
 - `GET /api/wallets`, `POST /api/wallets/connect` e `POST /api/wallets/disconnect` simulam a consulta e a conexão da carteira, sem rede blockchain.
 - `POST /api/orders` exige `Idempotency-Key`, revalida a cotação e registra um snapshot do pedido. `GET /api/orders/:id` é privado e acompanha o processamento até confirmar ou recusar.
 - `/checkout?scenario=connection-refused` recusa a conexão da carteira. `?scenario=declined` recusa o pedido após a revisão. `?scenario=timeout` simula perda da resposta do primeiro envio com o pedido já criado.
 - A tentativa é preservada em `sessionStorage` por conta. **Recuperar pedido** repete a chave e os dados do envio original. O mock entrega o mesmo pedido e só remove do carrinho as quantidades do snapshot se a simulação confirmar.
-- O estado do pedido é consultado periodicamente via REST e reaparece após recarregar. A confirmação exibe o recibo a partir do snapshot. A tela dedicada de confirmação e o evento privado de pedido ficam para a etapa seguinte.
+- Pedidos confirmados abrem o recibo privado em `/orders/:orderId`. O recibo é carregado pelo identificador e mantém os valores do snapshot mesmo após alterações no mercado. Pedidos pendentes ou recusados exibem o estado correspondente.
+- Durante o processamento, o cliente envia `order.subscribe` com o identificador do pedido. O mock vincula a inscrição à sessão e publica `order.updated` somente para a conta e o pedido correspondentes. O evento versionado dispara uma nova consulta REST. Na reconexão o cliente refaz a inscrição e consulta o pedido, com polling de contingência enquanto estiver pendente.
 
 ## Artes
 

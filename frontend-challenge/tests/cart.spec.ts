@@ -41,11 +41,11 @@ test('edita quantidades, aplica cupom, persiste após reload e remove o item', a
 test('preserva os itens do visitante ao entrar', async ({ page }) => {
   await addEmeraldToCart(page);
   await page.getByRole('link', { name: 'Ver Emerald Ape #042' }).click();
-  await page.getByRole('button', { name: 'Entrar para favoritar' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Entrar na Kurio' });
-  await dialog.getByLabel('E-mail').fill('ana@kurio.example');
-  await dialog.getByLabel('Senha').fill('KurioDemo2026!');
-  await dialog.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('link', { name: 'Entrar para favoritar' }).click();
+  const login = page.getByRole('region', { name: 'Entrar na Kurio' });
+  await login.getByLabel('E-mail da conta').fill('ana@kurio.example');
+  await login.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
+  await login.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Adicionar aos favoritos' })).toBeEnabled();
   await page.goto('/cart');
   await expect(page.getByTestId('cart-total')).toHaveText('1.206 ETH');
