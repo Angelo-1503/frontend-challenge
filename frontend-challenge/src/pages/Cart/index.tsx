@@ -12,7 +12,7 @@ import { CartSummary } from '../../components/CartSummary';
 import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
 import type { CartSelection, ShoppingError } from '../../models/ShoppingModel';
-import { RelatedNfts } from './RelatedNfts';
+import { RelatedNfts } from '../../components/RelatedNfts';
 
 // Proporções do Figma: tabela de 782px, 86px de respiro e resumo de 332px.
 const cartLayout = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20.75rem] lg:gap-x-21.5';
@@ -116,7 +116,7 @@ function CartContents({ owner }: { owner: string }) {
         {quote.isError ? 'A cotação não pôde ser atualizada. Tente novamente ao recuperar a conexão.' :
           items.some(item => item.marketVersion > 0) ? 'Preço ou estoque atualizado. Confira a cotação do carrinho.' : ''}
       </div>
-      {recommendations.length > 0 && <div className='col-span-full'><RelatedNfts items={recommendations} /></div>}
+      {recommendations.length > 0 && <div className='col-span-full mt-24'><RelatedNfts items={recommendations} title='Colecionadores também viram' hideOnMobile /></div>}
     </div>
   );
 }

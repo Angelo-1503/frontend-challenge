@@ -12,9 +12,9 @@ export function NftGallery({ title, gallery }: Pick<NftDetails, 'title' | 'galle
   const artwork = { title: title + ' — ' + active.label, image: active.image };
 
   return (
-    <section aria-label='Galeria do NFT' className='grid gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)] lg:grid-cols-[6.25rem_minmax(0,1fr)] lg:gap-6'>
-      <div className='relative aspect-square w-full max-w-[448px] overflow-hidden rounded-2xl bg-card sm:col-start-2 sm:row-start-1 sm:rounded-md sm:p-4 lg:p-5'>
-        <div className='size-full overflow-hidden rounded-2xl'>
+    <section aria-label='Galeria do NFT' className='relative grid gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)] lg:grid-cols-[6.25rem_minmax(0,1fr)] lg:gap-6'>
+      <div className='relative aspect-[361/356] w-full max-w-[448px] overflow-hidden rounded-3xl sm:col-start-2 sm:row-start-1 sm:aspect-square sm:rounded-md sm:bg-card sm:p-4 lg:p-5'>
+        <div className='size-full overflow-hidden rounded-3xl'>
           <NftArtwork nft={artwork} framing={active.framing} priority={active === gallery[0]} />
         </div>
         {active.image && (
@@ -42,7 +42,12 @@ export function NftGallery({ title, gallery }: Pick<NftDetails, 'title' | 'galle
           </Dialog.Root>
         )}
       </div>
-      <div role='group' aria-label='Vistas disponíveis' className='flex flex-wrap gap-2 sm:col-start-1 sm:row-start-1 sm:flex-col lg:gap-4'>
+      {/* Mobile: indicadores sobre a base da imagem (como no Figma); desktop: miniaturas à esquerda. */}
+      <div
+        role='group'
+        aria-label='Vistas disponíveis'
+        className='flex justify-center max-sm:absolute max-sm:inset-x-0 max-sm:bottom-12 sm:col-start-1 sm:row-start-1 sm:flex-col sm:justify-start sm:gap-2 lg:gap-4'
+      >
         {gallery.map(view => (
           <button
             key={view.id}
@@ -50,10 +55,13 @@ export function NftGallery({ title, gallery }: Pick<NftDetails, 'title' | 'galle
             aria-label={'Exibir ' + view.label.toLowerCase()}
             aria-pressed={view.id === active.id}
             onClick={() => setSelectedId(view.id)}
-            className={'size-12 overflow-hidden rounded-lg bg-card ring-1 ring-inset sm:size-17 lg:size-25 ' +
-              (view.id === active.id ? 'ring-primary' : 'ring-border')}
+            className={'grid h-6 min-w-6 place-items-center rounded-full sm:size-17 sm:overflow-hidden sm:rounded-lg sm:bg-card sm:ring-1 sm:ring-inset lg:size-25 ' +
+              (view.id === active.id ? 'sm:ring-primary' : 'sm:ring-border')}
           >
-            <NftArtwork nft={{ title: view.label, image: view.image }} framing={view.framing} decorative />
+            <span aria-hidden className={'h-1.75 rounded-full bg-primary sm:hidden ' + (view.id === active.id ? 'w-7' : 'w-1.75 opacity-60')} />
+            <span className='size-full max-sm:hidden'>
+              <NftArtwork nft={{ title: view.label, image: view.image }} framing={view.framing} decorative />
+            </span>
           </button>
         ))}
       </div>

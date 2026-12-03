@@ -87,8 +87,8 @@ test('pede login e persiste a inclusão e a remoção dos favoritos', async ({ p
 
   await login.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
   await login.getByRole('button', { name: 'Entrar', exact: true }).click();
-  const add = page.getByRole('button', { name: 'Adicionar aos favoritos' });
-  const remove = page.getByRole('button', { name: 'Remover dos favoritos' });
+  const add = page.getByRole('button', { name: 'Favoritar', pressed: false });
+  const remove = page.getByRole('button', { name: 'Favoritar', pressed: true });
 
   await add.click();
   await expect(remove).toBeEnabled();
@@ -106,8 +106,8 @@ test('desfaz o favorito otimista se a API falhar e permite tentar de novo', asyn
   await page.getByLabel('E-mail da conta').fill('ana@kurio.example');
   await page.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  const add = page.getByRole('button', { name: 'Adicionar aos favoritos' });
-  const remove = page.getByRole('button', { name: 'Remover dos favoritos' });
+  const add = page.getByRole('button', { name: 'Favoritar', pressed: false });
+  const remove = page.getByRole('button', { name: 'Favoritar', pressed: true });
   await expect(add).toBeEnabled();
 
   const status = await page.evaluate(async () =>

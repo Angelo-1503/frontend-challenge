@@ -6,9 +6,10 @@ import { Tabs } from 'radix-ui';
 import { fetchNft } from '../../adapters/catalogApi';
 import { sessionOptions } from '../../state/session';
 import { FavoriteNft } from '../../components/FavoriteNft';
-import { NftCard } from '../../components/NftCard';
 import { NftGallery } from '../../components/NftGallery';
 import { NftPurchase } from '../../components/NftPurchase';
+import { RelatedNfts } from '../../components/RelatedNfts';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { Button } from '../../components/ui/Button';
 import type { NftDetails as NftDetailsModel } from '../../models/NftModel';
 import { NftShare } from './NftShare';
@@ -92,7 +93,7 @@ function NftRating({ rating, compact }: {
             : 'fill-text-secondary text-text-secondary'} />
         ))}
         <span className='text-foreground'>
-          {compact ? rating.average + '(' + rating.count + ')' : rating.count + ' avaliações'}
+          {compact ? rating.average + '(' + rating.count + ')' : rating.count + ' avaliações de colecionadores'}
         </span>
       </span>
     </span>
@@ -114,21 +115,22 @@ function NftMetadata({ nft }: { nft: NftDetailsModel }) {
 
 function DetailContent({ nft }: { nft: NftDetailsModel }) {
   const session = useQuery(sessionOptions);
+  // Um único controle de favorito por vez: círculo sobre a imagem no mobile, botão "Favoritar" ao lado de COMPRAR no desktop.
+  const mobile = useMediaQuery('(max-width: 639.98px)');
+  const favorite = session.isSuccess
+    ? <FavoriteNft nftId={nft.id} session={session.data} variant={mobile ? 'icon' : 'button'} />
+    : null;
 
   return (
     <>
       <article aria-labelledby='nft-title'>
         <div className={detailGrid}>
           <NftGallery title={nft.title} gallery={nft.gallery} />
-          <div className='min-w-0 space-y-3.5 rounded-3xl bg-card p-4 sm:bg-transparent sm:p-0'>
+          {/* Mobile: folha de detalhes de largura total sobre a base da imagem, como no Figma. */}
+          <div className='relative min-w-0 space-y-3.5 max-sm:-mx-6 max-sm:-mt-8 max-sm:rounded-t-[28px] max-sm:bg-card max-sm:px-6 max-sm:pt-8 max-sm:pb-6'>
             <div className='flex items-center justify-between gap-2'>
-              <h1 id='nft-title' className='text-lg font-bold text-text-primary sm:text-3xl'>{nft.title}</h1>
+              <h1 id='nft-title' className='text-xl font-bold text-text-primary sm:text-[1.75rem] sm:leading-9'>{nft.title}</h1>
               {nft.rating && <NftRating rating={nft.rating} compact />}
-              {session.isSuccess && (
-                <div className='absolute top-3.5 right-6 sm:static'>
-                  <FavoriteNft nftId={nft.id} session={session.data} />
-                </div>
-              )}
             </div>
             <div className='hidden items-center justify-between gap-3 border-b border-border pb-3 sm:flex'>
               <span className='text-2xl font-bold text-text-accent'>{nft.price} ETH</span>
@@ -138,7 +140,7 @@ function DetailContent({ nft }: { nft: NftDetailsModel }) {
               <h2 className='hidden text-sm font-bold text-foreground sm:block'>Sobre este NFT:</h2>
               <p className='max-w-prose text-sm leading-relaxed text-text-secondary'>{nft.description}</p>
             </div>
-            <NftPurchase nft={nft} session={session.data} metadata={<NftMetadata nft={nft} />} />
+            <NftPurchase nft={nft} session={session.data} metadata={<NftMetadata nft={nft} />} favorite={mobile ? undefined : favorite} />
             <NftShare title={nft.title} />
             {session.isPending && <p role='status' className='sr-only'>Carregando sessão…</p>}
             {session.isError && (
@@ -151,13 +153,9 @@ function DetailContent({ nft }: { nft: NftDetailsModel }) {
         <NftDescription nft={nft} />
       </article>
       {nft.related.length > 0 && (
-        <section aria-labelledby='related-title' className='mt-8 border-t border-border pt-8'>
-          <h2 id='related-title' className='mb-5 text-lg font-bold text-text-accent'>Mais desta coleção</h2>
-          <div className='grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5'>
-            {nft.related.map(item => <NftCard key={item.id} nft={item} index={6} />)}
-          </div>
-        </section>
+        <div className='mt-12 sm:mt-24'><RelatedNfts items={nft.related} title='Mais desta coleção' /></div>
       )}
+      {mobile && favorite && <div className='absolute top-3.5 right-6 z-10'>{favorite}</div>}
     </>
   );
 }
@@ -173,8 +171,10 @@ export function NftDetails() {
 
   return (
     <main className='relative mx-auto max-w-[1264px] px-6 pb-12 sm:px-8'>
+      {/* Mobile: fundo em degradê atrás do topo (voltar, favorito e imagem), como no Figma. */}
+      <div aria-hidden className='absolute inset-x-0 top-0 -z-10 h-126.5 bg-linear-to-b from-surface-raised to-background sm:hidden' />
       <nav aria-label='Navegação do detalhe' className='py-3.5 sm:pt-7 sm:pb-2'>
-        <Link to='/' aria-label='Voltar ao catálogo' className='inline-flex size-10 items-center justify-center rounded-full border border-border bg-card text-text-accent hover:text-foreground sm:hidden'>
+        <Link to='/' aria-label='Voltar ao catálogo' className='inline-flex size-8.75 items-center justify-center rounded-full border border-border bg-surface-raised text-foreground hover:text-text-accent sm:hidden'>
           <ChevronLeft size={18} aria-hidden />
         </Link>
         <div className='hidden items-center gap-2 text-sm text-foreground sm:flex'>

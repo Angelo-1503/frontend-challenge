@@ -1,11 +1,19 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
-import { NftArtwork } from '../../components/NftArtwork';
+import { useEffect, useId, useRef, useState } from 'react';
+import { NftArtwork } from '../NftArtwork';
 import type { Nft } from '../../models/NftModel';
 
-/** "Colecionadores também viram": carrossel com rolagem nativa e indicadores de página, como no Figma. */
-export function RelatedNfts({ items }: { items: Nft[] }) {
+interface RelatedNftsProps {
+  items: Nft[];
+  title: string;
+  /** O frame mobile do carrinho não tem a seção; no detalhe ela aparece com dois cards por página. */
+  hideOnMobile?: boolean;
+}
+
+/** Carrossel de NFTs relacionados com rolagem nativa e indicadores de página, como no Figma. */
+export function RelatedNfts({ items, title, hideOnMobile = false }: RelatedNftsProps) {
   const track = useRef<HTMLUListElement>(null);
+  const headingId = useId();
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
 
@@ -34,14 +42,14 @@ export function RelatedNfts({ items }: { items: Nft[] }) {
   }
 
   return (
-    <section aria-labelledby='cart-related' className='mt-24 hidden sm:block'>
-      <h2 id='cart-related' className='border-b border-primary/30 pb-3 text-[1.0625rem] leading-4 font-bold text-text-accent'>
-        Colecionadores também viram
+    <section aria-labelledby={headingId} className={hideOnMobile ? 'hidden sm:block' : undefined}>
+      <h2 id={headingId} className='border-b border-primary/30 pb-3 text-[1.0625rem] leading-4 font-bold text-text-accent'>
+        {title}
       </h2>
       <ul
         ref={track}
         onScroll={measure}
-        className='mt-8 grid snap-x snap-mandatory auto-cols-[calc((100%-4*1.625rem)/5)] grid-flow-col gap-6.5 overflow-x-auto pb-2 [scrollbar-width:none]'
+        className='mt-8 grid snap-x snap-mandatory auto-cols-[calc((100%-1rem)/2)] grid-flow-col gap-4 overflow-x-auto pb-2 [scrollbar-width:none] sm:auto-cols-[calc((100%-2*1.625rem)/3)] sm:gap-6.5 lg:auto-cols-[calc((100%-4*1.625rem)/5)]'
       >
         {items.map((nft, index) => (
           <li key={nft.id} className='snap-start'>

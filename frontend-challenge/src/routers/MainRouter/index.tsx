@@ -30,10 +30,11 @@ function RouteError({ reset }: ErrorComponentProps) {
 
 function SiteLayout() {
   return (
-    <div className='flex min-h-svh flex-col'>
+    <div className='group/site flex min-h-svh flex-col'>
       <div className='mx-auto w-full max-w-[1264px] px-5 sm:px-8 sm:pt-6'><SiteHeader /></div>
       <div className='flex-1'><Outlet /></div>
-      <div className='mx-auto w-full max-w-[1264px] px-0 pb-24 sm:px-8 sm:pb-6'><SiteFooter /></div>
+      {/* Páginas com barra de compra fixa no mobile (detalhe do NFT) ganham espaço para o rodapé não ficar coberto. */}
+      <div className='mx-auto w-full max-w-[1264px] px-0 pb-24 group-has-[[data-mobile-buy-bar]]/site:max-sm:pb-56 sm:px-8 sm:pb-6'><SiteFooter /></div>
     </div>
   );
 }

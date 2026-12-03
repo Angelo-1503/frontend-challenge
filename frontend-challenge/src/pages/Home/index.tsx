@@ -243,7 +243,7 @@ export function Home() {
           <div className='min-w-0'>
             <div className='mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:mb-8'>
               <h2 id='catalog-title' className='sr-only'>Catálogo de NFTs</h2>
-              <div aria-label='Seleção do catálogo' className='flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5'>
+              <div aria-label='Seleção do catálogo' className='flex flex-wrap gap-x-3 gap-y-1 max-[360px]:gap-x-2 sm:gap-x-5'>
                 {catalogViews.map(([value, label]) => (
                   <button
                     key={value}

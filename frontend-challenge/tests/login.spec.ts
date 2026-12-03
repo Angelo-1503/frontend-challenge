@@ -19,14 +19,15 @@ test('preserva o catálogo ao entrar e limpa os favoritos em cache na troca de c
   await enter(page);
   await expect(page).toHaveURL(/\/?\?q=Emerald$/);
   await page.getByRole('link', { name: /Emerald Ape #042/ }).first().click();
-  await page.getByRole('button', { name: 'Adicionar aos favoritos' }).click();
-  await expect(page.getByRole('button', { name: 'Remover dos favoritos' })).toBeEnabled();
-  await page.getByRole('link', { name: 'Voltar ao catálogo' }).click();
+  await page.getByRole('button', { name: 'Favoritar', pressed: false }).click();
+  await expect(page.getByRole('button', { name: 'Favoritar', pressed: true })).toBeEnabled();
+  // Mobile: botão de voltar; desktop: trilha "Início / Mercado" (o Figma desktop não tem botão de voltar).
+  await page.getByRole('navigation', { name: 'Navegação do detalhe' }).getByRole('link', { name: /^(Voltar ao catálogo|Início)$/ }).click();
   await page.getByRole('button', { name: 'Sair da conta' }).click();
   await page.getByRole('link', { name: 'Entrar na conta' }).click();
   await enter(page, 'rui@kurio.example');
   await page.getByRole('link', { name: /Emerald Ape #042/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Adicionar aos favoritos' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Favoritar', pressed: false })).toBeEnabled();
 });
 
 test('preserva a rota e o rascunho do checkout após expiração da sessão', async ({ page }) => {

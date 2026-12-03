@@ -8,7 +8,17 @@ import type { CollectorSession } from '../../models/ShoppingModel';
 import { Button } from '../ui/Button';
 import { replaceSession } from '../../state/session';
 
-export function FavoriteNft({ nftId, session }: { nftId: string; session: CollectorSession | null }) {
+/** Desktop: botão "Favoritar" com contorno (130×40). Mobile: círculo de 35px sobre a imagem, como no Figma. */
+const styles = {
+  button: 'h-10 min-h-10 w-32.5 gap-2 rounded-md border border-primary px-3 text-sm font-medium text-text-accent hover:bg-accent',
+  icon: 'size-8.75 min-h-8.75 rounded-full border border-border bg-surface-raised px-0 text-foreground hover:bg-accent',
+} as const;
+
+export function FavoriteNft({ nftId, session, variant = 'button' }: {
+  nftId: string;
+  session: CollectorSession | null;
+  variant?: keyof typeof styles;
+}) {
   const client = useQueryClient();
   const returnTo = useLocation({ select: location => location.href });
   const key = ['favorites', session?.id];
@@ -50,10 +60,9 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
     return (
       <div className='grid justify-items-end gap-2'>
         <Button
-          size='icon'
           variant='outline'
-          className='rounded-full'
-          aria-label={selected ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+          className={styles[variant]}
+          aria-label={variant === 'icon' ? 'Favoritar' : undefined}
           aria-pressed={selected}
           disabled={favorites.isPending || favorite.isPending}
           onClick={() => {
@@ -61,7 +70,8 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
             else favorite.mutate(!selected);
           }}
         >
-          <Heart aria-hidden size={20} className={selected ? 'fill-primary text-primary' : ''} />
+          <Heart aria-hidden size={variant === 'icon' ? 18 : 20} className={selected ? 'fill-primary text-primary' : ''} />
+          {variant === 'button' && 'Favoritar'}
         </Button>
         {(favorites.isError || favorite.isError) && <p role='alert' className='text-xs text-text-coral'>Favoritos indisponíveis. Tente novamente.</p>}
       </div>
@@ -69,8 +79,10 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
   }
 
   return (
-    <Button asChild size='icon' variant='outline' className='rounded-full'>
-      <Link to='/login' search={{ returnTo }} aria-label='Entrar para favoritar'><Heart size={20} aria-hidden /></Link>
+    <Button asChild variant='outline' className={styles[variant]}>
+      <Link to='/login' search={{ returnTo }} aria-label='Entrar para favoritar'>
+        <Heart size={variant === 'icon' ? 18 : 20} aria-hidden />{variant === 'button' && 'Favoritar'}
+      </Link>
     </Button>
   );
 }

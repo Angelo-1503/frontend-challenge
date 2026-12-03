@@ -46,7 +46,7 @@ test('preserva os itens do visitante ao entrar', async ({ page }) => {
   await login.getByLabel('E-mail da conta').fill('ana@kurio.example');
   await login.getByLabel('Senha', { exact: true }).fill('KurioDemo2026!');
   await login.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Adicionar aos favoritos' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Favoritar', pressed: false })).toBeEnabled();
   await page.goto('/cart');
   await expect(page.getByTestId('cart-total')).toHaveText('1.206 ETH');
 });
