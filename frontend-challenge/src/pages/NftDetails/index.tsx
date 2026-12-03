@@ -21,7 +21,8 @@ const ratingFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }
 
 function DetailSkeleton() {
   return (
-    <div role='status' className={detailGrid}>
+    // min-h-svh: o detalhe carregado é mais alto que a tela; reservar a altura evita o salto do rodapé.
+    <div role='status' className={detailGrid + ' min-h-svh'}>
       <span className='sr-only'>Carregando NFT…</span>
       <div className='lg:pl-31' aria-hidden='true'>
         <div className='skeleton aspect-square w-full max-w-[448px] rounded-2xl' />

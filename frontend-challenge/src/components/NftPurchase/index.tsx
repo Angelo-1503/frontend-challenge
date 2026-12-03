@@ -75,7 +75,7 @@ export function NftPurchase({ nft, session, metadata, favorite }: {
                 className='peer sr-only'
               />
               <span className='flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border-soft px-2 text-xs text-text-secondary uppercase peer-checked:border-primary peer-checked:text-text-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring'>
-                <span className={option.available === 0 ? 'opacity-60' : undefined}>{option.label}</span>
+                <span className={option.available === 0 ? 'text-text-muted line-through' : undefined}>{option.label}</span>
                 {option.available === 0 && <span className='sr-only'> (esgotada)</span>}
               </span>
             </label>

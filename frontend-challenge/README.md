@@ -92,7 +92,7 @@ Com o Chromium instalado por `npx playwright install chromium`, execute `npm run
 
 A configuração fica em `scripts/lighthouse.config.mjs`. Cada lote registra três navegações por página e perfil e grava os relatórios HTML e JSON em `reports/lighthouse/<data>`. O `summary.md` reúne as medianas de Performance, Acessibilidade, Boas Práticas, SEO, LCP, CLS e TBT, além do ambiente e dos motivos apontados pelo Lighthouse para notas abaixo da meta.
 
-Consulte o [resumo das 12 medições da entrega](reports/lighthouse/2026-12-03T17-13-49-712Z/summary.md).
+Consulte o [resumo das 12 medições da entrega](reports/lighthouse/2026-12-03T23-53-18-842Z/summary.md).
 
 ## Deploy na Vercel
 
