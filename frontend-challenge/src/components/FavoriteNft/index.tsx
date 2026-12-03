@@ -52,6 +52,7 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
         <Button
           size='icon'
           variant='outline'
+          className='rounded-full'
           aria-label={selected ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
           aria-pressed={selected}
           disabled={favorites.isPending || favorite.isPending}
@@ -68,7 +69,7 @@ export function FavoriteNft({ nftId, session }: { nftId: string; session: Collec
   }
 
   return (
-    <Button asChild size='icon' variant='outline'>
+    <Button asChild size='icon' variant='outline' className='rounded-full'>
       <Link to='/login' search={{ returnTo }} aria-label='Entrar para favoritar'><Heart size={20} aria-hidden /></Link>
     </Button>
   );

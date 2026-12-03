@@ -4,7 +4,7 @@ export function loginReturnTo(value: unknown) {
   const base = 'https://kurio.example';
   try {
     const url = new URL(value, base);
-    if (url.origin !== base || !/^\/(?:cart\/?|checkout\/?|(?:nfts|orders)\/[\w-]+\/?)?$/.test(url.pathname)) return '/';
+    if (url.origin !== base || !/^\/(?:(?:cart|checkout|profile|wallets)\/?|(?:nfts|orders)\/[\w-]+\/?)?$/.test(url.pathname)) return '/';
     return url.pathname + url.search + url.hash;
   } catch {
     return '/';

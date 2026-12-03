@@ -1,9 +1,13 @@
-import { delay, http, HttpResponse } from 'msw';
-import { networks } from '../models/CheckoutModel';
-import type { CheckoutInput, Network, Order, Wallet } from '../models/CheckoutModel';
+import { http, HttpResponse } from 'msw';
+import { isNetwork } from '../models/WalletModel';
+import { validateCheckout } from '../utils/checkoutValidation';
+import type { CheckoutInput, Order } from '../models/CheckoutModel';
 import type { CartSelection } from '../models/ShoppingModel';
-import { cartKey, error, getCartQuote, readList, sameEdition, session, writeList } from './shoppingHandlers';
+import { cartKey, error, getCartQuote, readList, sameEdition, writeList } from './shoppingHandlers';
+import { session } from './collectorAccounts';
+import { nfts } from './fixtures';
 import { publishOrderUpdate } from './marketHandlers';
+import { hasWalletConnection, walletsFor } from './walletStore';
 
 interface StoredOrder {
   key: string;
@@ -15,29 +19,28 @@ interface StoredOrder {
 
 const settlementTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-function walletsFor(owner: string): Wallet[] {
-  return [
-    { id: 'primary', label: 'Principal', address: owner === 'ana' ? '0xA91F…E02C' : '0x7B42…C11A', network: 'Ethereum' },
-    { id: 'reserve', label: 'Reserva', address: owner + '.kurio.eth', network: 'Polygon' },
-  ];
-}
-
-function connectionKey(owner: string) {
-  return 'kurio:wallet-connection:' + owner;
-}
-
 function ordersKey(owner: string) {
   return 'kurio:orders:' + owner;
 }
 
-function validNetwork(value: unknown): value is Network {
-  return networks.some(network => network === value);
+function orderWithArtwork(order: Order): Order {
+  const items = order.quote.items.map(item => ({
+    ...item,
+    image: nfts.find(nft => nft.id === item.nftId)?.image ?? item.image,
+  }));
+  return { ...order, quote: { ...order.quote, items } };
 }
 
+const collectorFields = ['username', 'profileName', 'secondaryWallet', 'referralCode', 'ensName', 'note'] as const;
+
 function validInput(input: Partial<CheckoutInput> | null): input is CheckoutInput {
-  return typeof input?.name === 'string' && input.name.trim().length >= 2 && input.name.length <= 100 &&
-    typeof input.email === 'string' && input.email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email) &&
-    typeof input.walletId === 'string' && validNetwork(input.network) && Boolean(input.quote);
+  const collector = input?.collector;
+  const shaped = typeof input?.name === 'string' && typeof input.email === 'string' &&
+    typeof input.walletId === 'string' && typeof input.provider === 'string' && Boolean(input.quote) &&
+    typeof collector === 'object' && collector !== null &&
+    collectorFields.every(field => typeof collector[field] === 'string');
+  // Mesma validação do formulário: o mock recusa dados que a interface também recusaria.
+  return shaped && isNetwork(input.network) && Object.keys(validateCheckout(input as CheckoutInput)).length === 0;
 }
 
 function settleOrders(owner: string, key: string) {
@@ -75,29 +78,6 @@ function scheduleSettlement(owner: string, key: string, entry: StoredOrder) {
 }
 
 export const checkoutHandlers = [
-  http.get('/api/wallets', () => {
-    const current = session();
-    return current ? HttpResponse.json(walletsFor(current.id)) : error('Entre para acessar suas carteiras.', 401);
-  }),
-  http.post('/api/wallets/connect', async ({ request }) => {
-    const payload = await request.json().catch(() => null) as { walletId?: unknown; network?: unknown } | null;
-    await delay(150);
-    const current = session();
-    if (!current) return error('Sessão expirada. Entre novamente.', 401);
-    const wallet = walletsFor(current.id).find(wallet => wallet.id === payload?.walletId);
-    if (!wallet || !validNetwork(payload?.network)) return error('Selecione a carteira e a rede.', 422);
-    if (new URL(request.url).searchParams.get('scenario') === 'connection-refused') {
-      return error('A carteira recusou a conexão.', 409);
-    }
-    sessionStorage.setItem(connectionKey(current.id), JSON.stringify([wallet.id, payload.network]));
-    return new HttpResponse(null, { status: 204 });
-  }),
-  http.post('/api/wallets/disconnect', () => {
-    const current = session();
-    if (!current) return error('Sessão expirada. Entre novamente.', 401);
-    sessionStorage.removeItem(connectionKey(current.id));
-    return new HttpResponse(null, { status: 204 });
-  }),
   http.post('/api/orders', async ({ request }) => {
     const input = await request.json().catch(() => null) as Partial<CheckoutInput> | null;
     const current = session();
@@ -111,13 +91,13 @@ export const checkoutHandlers = [
     if (existing) {
       scheduleSettlement(current.id, userCart, existing);
       return JSON.stringify(existing.input) === JSON.stringify(input)
-        ? HttpResponse.json(existing.order)
+        ? HttpResponse.json(orderWithArtwork(existing.order))
         : error('Esta tentativa já está vinculada a outro pedido.', 409);
     }
     if (entries.some(entry => entry.order.status === 'pending')) return error('Já existe um pedido pendente.', 409);
 
     const wallet = walletsFor(current.id).find(wallet => wallet.id === input.walletId);
-    if (!wallet || sessionStorage.getItem(connectionKey(current.id)) !== JSON.stringify([wallet.id, input.network])) {
+    if (!wallet || !hasWalletConnection(current.id, wallet, input.network)) {
       return error('Conecte a carteira selecionada novamente.', 422);
     }
 
@@ -136,7 +116,9 @@ export const checkoutHandlers = [
       quote,
       wallet,
       network: input.network,
+      provider: input.provider,
       transaction: null,
+      createdAt: new Date().toISOString(),
     };
     const entry: StoredOrder = { key, input, outcome: scenario === 'declined' ? 'declined' : 'confirmed', settleAt: Date.now() + 2400, order };
     entries.push(entry);
@@ -152,7 +134,7 @@ export const checkoutHandlers = [
     const key = cartKey();
     const entry = settleOrders(current.id, key).find(entry => entry.order.id === params.id);
     if (entry) scheduleSettlement(current.id, key, entry);
-    return entry ? HttpResponse.json(entry.order) : error('Pedido não encontrado.', 404);
+    return entry ? HttpResponse.json(orderWithArtwork(entry.order)) : error('Pedido não encontrado.', 404);
   }),
 ];
 

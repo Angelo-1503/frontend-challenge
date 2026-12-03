@@ -38,14 +38,14 @@ test('preserva a rota e o rascunho do checkout após expiração da sessão', as
   await expect(page.getByRole('heading', { name: 'Entrar na Kurio' })).toBeVisible();
   await enter(page);
   await expect(page).toHaveURL(/\/checkout\?scenario=declined$/);
-  await page.getByLabel('Nome completo').fill('Ana Coletora');
-  await page.getByLabel('Rede do pagamento').selectOption('Polygon');
+  await page.getByLabel('Nome de exibição').fill('Ana Coletora');
+  await page.getByLabel('Rede', { exact: true }).selectOption('Polygon');
   await page.clock.fastForward(60 * 60 * 1000);
   await expect(page.getByRole('heading', { name: 'Entrar na Kurio' })).toBeVisible();
   await enter(page);
   await expect(page).toHaveURL(/\/checkout\?scenario=declined$/);
-  await expect(page.getByLabel('Nome completo')).toHaveValue('Ana Coletora');
-  await expect(page.getByLabel('Rede do pagamento')).toHaveValue('Polygon');
+  await expect(page.getByLabel('Nome de exibição')).toHaveValue('Ana Coletora');
+  await expect(page.getByLabel('Rede', { exact: true })).toHaveValue('Polygon');
 });
 
 test('volta ao catálogo quando o destino informado é externo', async ({ page }) => {
@@ -53,5 +53,15 @@ test('volta ao catálogo quando o destino informado é externo', async ({ page }
   await enter(page);
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('button', { name: 'Sair da conta' })).toBeVisible();
+});
+
+test('redireciona acessos diretos sem sessão com o destino preservado', async ({ page }) => {
+  for (const destination of ['/wallets', '/profile', '/checkout?scenario=declined', '/orders/pedido-teste']) {
+    await page.goto(destination);
+    await expect(page.getByRole('heading', { name: 'Entrar na Kurio' })).toBeVisible();
+    const login = new URL(page.url());
+    expect(login.pathname).toBe('/login');
+    expect(login.searchParams.get('returnTo')).toBe(destination);
+  }
 });
 

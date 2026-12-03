@@ -1,10 +1,5 @@
-import type { CheckoutInput, CheckoutScenario, Network, Order, Wallet } from '../models/CheckoutModel';
+import type { CheckoutInput, CheckoutScenario, Network, Order } from '../models/CheckoutModel';
 import { http } from './http';
-
-export async function fetchWallets(signal: AbortSignal) {
-  const { data } = await http.get<Wallet[]>('/wallets', { signal });
-  return data;
-}
 
 export async function connectWallet(walletId: string, network: Network, scenario?: CheckoutScenario) {
   await http.post('/wallets/connect', { walletId, network }, { params: { scenario } });

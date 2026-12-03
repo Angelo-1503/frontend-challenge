@@ -1,17 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
-import { getRouteApi } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
+import { getRouteApi, Link, Outlet } from '@tanstack/react-router';
+import { ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { fetchCatalog, fetchFeaturedNfts } from '../../adapters/catalogApi';
+import { useEffect, useRef } from 'react';
+import type { FormEvent } from 'react';
+import { fetchCatalog, fetchCatalogFacets, fetchFeaturedNfts } from '../../adapters/catalogApi';
 import { CatalogFilters } from '../../components/CatalogFilters';
 import { FeaturedNfts } from '../../components/FeaturedNfts';
 import { NftCard } from '../../components/NftCard';
-import { MobileNavigation, SiteHeader } from '../../components/SiteHeader';
+import { NftArtwork } from '../../components/NftArtwork';
+import { MobileNavigation } from '../../components/SiteHeader';
 import { Button } from '../../components/ui/Button';
 import { sorts } from '../../models/NftModel';
-import type { CatalogSearch } from '../../models/NftModel';
+import type { CatalogSearch, Nft } from '../../models/NftModel';
+import { EditorialSections } from './EditorialSections';
 
-const home = getRouteApi('/');
+const home = getRouteApi('/site/catalog');
 
 const catalogViews = [
   ['all', 'Todos os NFTs'],
@@ -20,23 +24,135 @@ const catalogViews = [
 ] as const;
 
 const sortLabels = {
-  recent: 'Mais recentes',
+  recent: 'Listados recentemente',
   'price-asc': 'Menor preço',
   'price-desc': 'Maior preço',
   popular: 'Mais populares',
 };
 
+function CatalogSort({ id, value, onChange }: {
+  id: string;
+  value: NonNullable<CatalogSearch['sort']>;
+  onChange: (value: CatalogSearch['sort']) => void;
+}) {
+  return (
+    <div className='flex min-h-10 items-center gap-1 text-[.9375rem] text-foreground'>
+      <label htmlFor={id}>Ordenar por<span aria-hidden>:</span></label>
+      <span className='relative inline-flex items-center'>
+        <select
+          id={id}
+          value={value}
+          onChange={event => onChange(sorts.find(sort => sort === event.target.value))}
+          className='min-h-9 appearance-none rounded-sm bg-transparent pr-6 pl-1 text-[.9375rem] text-foreground [&>option]:bg-card'
+        >
+          {sorts.map(sort => <option key={sort} value={sort}>{sortLabels[sort]}</option>)}
+        </select>
+        <ChevronDown size={16} aria-hidden className='pointer-events-none absolute right-1 text-foreground' />
+      </span>
+    </div>
+  );
+}
+
 function CatalogSkeleton() {
   return (
-    <div className='grid grid-cols-2 gap-4 lg:grid-cols-3' aria-hidden='true'>
+    <div className='grid grid-cols-2 gap-x-4 gap-y-6 sm:gap-x-8 sm:gap-y-18 lg:grid-cols-3' aria-hidden='true'>
       {Array.from({ length: 6 }, (_, index) => (
-        <div key={index}>
-          <div className='skeleton aspect-square rounded-xl' />
+        <div key={index} className={index % 2 === 1 ? 'max-sm:translate-y-8' : ''}>
+          <div className='skeleton aspect-[175/200] rounded-[20px] sm:aspect-[258/300] sm:rounded-none' />
           <div className='skeleton mt-3 h-4 w-3/4 rounded-sm' />
-          <div className='skeleton mt-2 h-3 w-1/3 rounded-sm' />
+          <div className='skeleton mt-3 h-4 w-1/3 rounded-sm' />
         </div>
       ))}
     </div>
+  );
+}
+
+function pageList(current: number, total: number) {
+  const start = Math.max(1, Math.min(current - 1, total - 3));
+  return Array.from({ length: Math.min(4, total) }, (_, index) => start + index);
+}
+
+function Pagination({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
+  const box = 'grid size-8.75 place-items-center rounded-sm text-lg';
+  return (
+    <nav aria-label='Paginação do catálogo' className='mt-12 flex items-center justify-end gap-2 sm:mt-22'>
+      <span className='sr-only'>Página {page} de {pages}</span>
+      {page > 1 && (
+        <button type='button' aria-label='Página anterior' onClick={() => onPage(page - 1)} className={box + ' border border-border hover:border-primary'}>
+          <ChevronLeft size={18} aria-hidden />
+        </button>
+      )}
+      {pageList(page, pages).map(number => (
+        <button
+          key={number}
+          type='button'
+          aria-label={'Página ' + number}
+          aria-current={number === page ? 'page' : undefined}
+          onClick={() => onPage(number)}
+          className={box + (number === page ? ' bg-primary font-bold text-ink' : ' border border-border text-foreground hover:border-primary')}
+        >
+          {number}
+        </button>
+      ))}
+      <button
+        type='button'
+        aria-label='Próxima página'
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+        className={box + ' border border-border hover:border-primary disabled:opacity-40'}
+      >
+        <ChevronRight size={18} aria-hidden />
+      </button>
+    </nav>
+  );
+}
+
+function MobileSearch({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (input.current && document.activeElement !== input.current) input.current.value = value;
+  }, [value]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSearch(String(new FormData(event.currentTarget).get('q') ?? ''));
+  }
+
+  return (
+    <form id='busca' role='search' onSubmit={submit} className='flex h-11.25 min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-card px-3'>
+      <label htmlFor='mobile-market-search' className='sr-only'>Explorar coleções</label>
+      <button type='submit' aria-label='Buscar NFTs' className='grid size-6 shrink-0 place-items-center text-secondary'>
+        <Search size={20} aria-hidden />
+      </button>
+      <input
+        id='mobile-market-search'
+        ref={input}
+        name='q'
+        type='search'
+        maxLength={100}
+        defaultValue={value}
+        placeholder='Explorar coleções'
+        className='h-full min-w-0 flex-1 bg-transparent text-sm font-bold text-foreground placeholder:text-secondary'
+      />
+    </form>
+  );
+}
+
+function SidebarFeatured({ nft }: { nft: Nft }) {
+  return (
+    <section aria-labelledby='sidebar-featured-title' className='overflow-hidden bg-linear-to-b from-primary/10 to-primary/3 pt-6'>
+      <h2 id='sidebar-featured-title' className='px-5 text-2xl leading-8 font-bold text-text-accent'>NFT EM DESTAQUE</h2>
+      <p className='px-5 pt-4 pb-4 text-center text-[1.375rem] leading-4 font-bold text-foreground'>OFERTA LIMITADA</p>
+      <Link
+        to='/nfts/$nftId'
+        params={{ nftId: nft.id }}
+        aria-label={'Ver NFT em destaque: ' + nft.title}
+        className='block aspect-[310/368] overflow-hidden rounded-[22px] focus-visible:outline-offset-[-4px]'
+      >
+        <NftArtwork nft={{ title: nft.title, image: nft.featuredImage ?? nft.image }} decorative lazy />
+      </Link>
+    </section>
   );
 }
 
@@ -54,6 +170,10 @@ export function Home() {
     queryKey: ['featured-nfts'],
     queryFn: ({ signal }) => fetchFeaturedNfts(signal),
   });
+  const facets = useQuery({
+    queryKey: ['catalog-facets'],
+    queryFn: ({ signal }) => fetchCatalogFacets(signal),
+  });
 
   function updateFilters(patch: Partial<CatalogSearch>) {
     void navigate({
@@ -62,33 +182,36 @@ export function Home() {
     });
   }
 
-  function clearFilters() {
-    updateFilters({ collection: undefined, rarity: undefined, maxPrice: undefined, available: undefined });
-  }
-
   function goToPage(nextPage: number) {
     void navigate({
       search: previous => ({ ...previous, page: nextPage === 1 ? undefined : nextPage }),
       resetScroll: false,
     });
+    document.getElementById('catalogo')?.scrollIntoView({ block: 'start' });
   }
 
-  const filters = { value: search, onChange: updateFilters, onClear: clearFilters };
+  const filters = { value: search, onChange: updateFilters, facets: facets.data };
+  const sorting = {
+    value: search.sort ?? (view === 'trending' ? 'popular' : 'recent'),
+    onChange: (sort: CatalogSearch['sort']) => updateFilters({ sort }),
+  } as const;
   const featured = highlights.data ?? [];
+  const sidebarNft = featured.find(nft => nft.featuredImage) ?? featured[0];
 
   return (
-    <div className='mx-auto max-w-300 px-5 pb-24 sm:px-8 sm:pb-0'>
+    <div className='mx-auto max-w-[1264px] px-6 sm:px-8'>
       <a
         href='#catalogo'
         className='sr-only z-30 focus:not-sr-only focus:absolute focus:top-2 focus:rounded-md focus:bg-card focus:p-3'
       >
         Ir para o catálogo
       </a>
-      <SiteHeader search={search.q ?? ''} onSearch={q => updateFilters({ q: q.trim() || undefined })} filters={
+      <div className='flex items-center gap-2 pt-10 pb-4 sm:hidden'>
+        <MobileSearch value={search.q ?? ''} onSearch={q => updateFilters({ q: q.trim() || undefined })} />
         <Dialog.Root>
           <Dialog.Trigger asChild>
-            <Button size='icon' className='rounded-xl lg:hidden' aria-label='Abrir filtros'>
-              <SlidersHorizontal size={18} aria-hidden />
+            <Button size='icon' className='size-11.25 shrink-0 rounded-[14px] bg-linear-to-b from-primary-light to-primary-dark text-ink' aria-label='Abrir filtros'>
+              <SlidersHorizontal size={20} aria-hidden />
             </Button>
           </Dialog.Trigger>
           <Dialog.Portal>
@@ -101,50 +224,43 @@ export function Home() {
                 </Dialog.Close>
               </div>
               <Dialog.Description className='sr-only'>Combine os filtros para refinar o catálogo de NFTs.</Dialog.Description>
+              <CatalogSort id='mobile-catalog-sort' {...sorting} />
               <CatalogFilters {...filters} idPrefix='mobile' />
               <Dialog.Close asChild><Button>Ver resultados</Button></Dialog.Close>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
-      } />
-      <main>
+      </div>
+      <main className='sm:pt-8'>
         <FeaturedNfts items={featured} loading={highlights.isPending} />
-        <section id='catalogo' aria-labelledby='catalog-title' className='mt-5 grid scroll-mt-5 gap-6 lg:mt-16 lg:grid-cols-[13rem_minmax(0,1fr)]'>
-          <aside aria-label='Filtros do catálogo' className='hidden self-start rounded-xl border border-border bg-card p-4 lg:block'>
-            <h2 className='mb-5 text-base font-bold'>Filtros</h2>
-            <CatalogFilters {...filters} idPrefix='desktop' />
+        <section id='catalogo' aria-labelledby='catalog-title' className='mt-4 grid scroll-mt-5 gap-4 sm:mt-24 lg:grid-cols-[310px_minmax(0,1fr)] lg:gap-12'>
+          <aside aria-label='Filtros do catálogo' className='hidden self-start lg:grid lg:gap-6'>
+            <div className='bg-card p-5'>
+              <CatalogFilters {...filters} idPrefix='desktop' />
+            </div>
+            {sidebarNft && <SidebarFeatured nft={sidebarNft} />}
           </aside>
           <div className='min-w-0'>
-            <div className='mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+            <div className='mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:mb-8'>
               <h2 id='catalog-title' className='sr-only'>Catálogo de NFTs</h2>
-              <div aria-label='Seleção do catálogo' className='flex flex-wrap gap-x-3 gap-y-1 sm:gap-x-5'>
+              <div aria-label='Seleção do catálogo' className='flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5'>
                 {catalogViews.map(([value, label]) => (
                   <button
                     key={value}
                     type='button'
                     aria-pressed={view === value}
                     onClick={() => updateFilters({ view: value === 'all' ? undefined : value })}
-                    className={'min-h-10 border-b-2 text-[.69rem] font-semibold sm:text-sm ' + (
-                      view === value ? 'border-primary text-text-accent' : 'border-transparent text-text-secondary hover:text-foreground'
+                    className={'min-h-8 border-b-2 text-sm sm:text-[.9375rem] sm:font-medium ' + (
+                      view === value ? 'border-primary font-bold text-text-accent' : 'border-transparent text-foreground hover:text-text-accent'
                     )}
                   >
                     {label}
                   </button>
                 ))}
               </div>
-              <div className='flex min-h-10 items-center gap-2 text-xs text-text-secondary'>
-                <label htmlFor='catalog-sort'>Ordenar por</label>
-                <select
-                  id='catalog-sort'
-                  value={search.sort ?? (view === 'trending' ? 'popular' : 'recent')}
-                  onChange={event => updateFilters({ sort: sorts.find(sort => sort === event.target.value) })}
-                  className='min-h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground'
-                >
-                  {sorts.map(sort => <option key={sort} value={sort}>{sortLabels[sort]}</option>)}
-                </select>
-              </div>
+              <div className='hidden sm:block'><CatalogSort id='catalog-sort' {...sorting} /></div>
             </div>
-            <p role='status' className='mb-3 text-xs text-text-muted'>
+            <p role='status' className={catalog.isSuccess && !catalog.isFetching ? 'sr-only' : 'mb-3 text-xs text-text-muted'}>
               {catalog.isPending && 'Carregando NFTs…'}
               {catalog.isSuccess && (
                 catalog.isFetching ? 'Atualizando catálogo…' :
@@ -153,54 +269,41 @@ export function Home() {
             </p>
             {catalog.isPending && <CatalogSkeleton />}
             {catalog.isError && (
-              <div role='alert' className='grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6'>
+              <div role='alert' className='grid justify-items-start gap-4 rounded-md border border-border bg-card p-6'>
                 <p>Não foi possível carregar o catálogo.</p>
                 <Button onClick={() => void catalog.refetch()} disabled={catalog.isFetching}>Tentar novamente</Button>
               </div>
             )}
             {catalog.isSuccess && (catalog.data.items.length > 0 ? (
-              <div className='grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-5 lg:grid-cols-3'>
+              <div className={'grid grid-cols-2 gap-x-4 gap-y-6 pb-8 transition-opacity sm:gap-x-8 sm:gap-y-18 sm:pb-0 lg:grid-cols-3 max-sm:[&>*:nth-child(even)]:translate-y-8' + (
+                catalog.isFetching ? ' opacity-60' : ''
+              )}>
                 {catalog.data.items.map((nft, index) => <NftCard key={nft.id} nft={nft} index={index} />)}
               </div>
             ) : (
-              <div className='grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6'>
+              <div className='grid justify-items-start gap-4 rounded-md border border-border bg-card p-6'>
                 <p>{page === 1 ? 'Nenhum NFT corresponde à busca.' : 'Esta página não tem resultados.'}</p>
                 <Button
                   variant='outline'
-                  onClick={() => updateFilters({ q: undefined, collection: undefined, rarity: undefined, available: undefined, maxPrice: undefined, view: undefined })}
+                  onClick={() => updateFilters({
+                    q: undefined, collection: undefined, network: undefined, rarity: undefined,
+                    available: undefined, minPrice: undefined, maxPrice: undefined, view: undefined,
+                  })}
                 >
                   Ver todos os NFTs
                 </Button>
               </div>
             ))}
             {catalog.isSuccess && catalog.data.pages > 1 && (
-              <nav aria-label='Paginação do catálogo' className='mt-6 flex items-center justify-end gap-2'>
-                <Button variant='outline' size='icon' aria-label='Página anterior' disabled={page <= 1} onClick={() => goToPage(page - 1)}>
-                  <ChevronLeft size={18} aria-hidden />
-                </Button>
-                <span className='min-w-20 text-center text-xs text-text-secondary'>Página {page} de {catalog.data.pages}</span>
-                <Button variant='outline' size='icon' aria-label='Próxima página' disabled={page >= catalog.data.pages} onClick={() => goToPage(page + 1)}>
-                  <ChevronRight size={18} aria-hidden />
-                </Button>
-              </nav>
+              <Pagination page={page} pages={catalog.data.pages} onPage={goToPage} />
             )}
           </div>
         </section>
-        {featured.length > 0 && (
-          <section id='curadoria' aria-labelledby='curation-title' className='mt-12 scroll-mt-8 border-t border-border py-10 lg:mt-20'>
-            <h2 id='curation-title' className='mb-5 text-xl font-bold'>Seleção da curadoria</h2>
-            <div className='grid grid-cols-2 gap-4 sm:grid-cols-4'>
-              {featured.map(nft => <NftCard key={nft.id} nft={nft} index={6} />)}
-            </div>
-          </section>
-        )}
+        <EditorialSections />
       </main>
-      <footer className='mt-8 flex flex-wrap justify-between gap-4 border-t border-border py-6 text-xs text-text-secondary'>
-        <span className='font-bold text-text-primary'>KURIO.</span>
-        <span>Marketplace de arte digital</span>
-      </footer>
       <MobileNavigation />
+      {/* Modais de login e cadastro (rotas filhas) abrem sobre o catálogo. */}
+      <Outlet />
     </div>
   );
 }
-

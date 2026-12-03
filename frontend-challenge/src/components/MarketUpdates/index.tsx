@@ -12,6 +12,7 @@ export function MarketUpdates() {
 
     function reconcile(resource?: string) {
       void client.invalidateQueries({ queryKey: ['catalog'] });
+      void client.invalidateQueries({ queryKey: ['catalog-facets'] });
       void client.invalidateQueries({ queryKey: ['featured-nfts'] });
       void client.invalidateQueries({ queryKey: resource ? ['nft', resource] : ['nft'] });
       void client.invalidateQueries({ queryKey: ['cart-quote'] });

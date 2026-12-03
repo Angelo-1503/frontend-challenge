@@ -1,4 +1,4 @@
-import type { Catalog, CatalogSearch, Nft, NftDetails } from '../models/NftModel';
+import type { Catalog, CatalogFacets, CatalogSearch, Nft, NftDetails } from '../models/NftModel';
 import { http } from './http';
 
 export async function fetchCatalog(params: CatalogSearch, signal: AbortSignal) {
@@ -8,6 +8,11 @@ export async function fetchCatalog(params: CatalogSearch, signal: AbortSignal) {
 
 export async function fetchFeaturedNfts(signal: AbortSignal) {
   const { data } = await http.get<Nft[]>('/nfts/featured', { signal });
+  return data;
+}
+
+export async function fetchCatalogFacets(signal: AbortSignal) {
+  const { data } = await http.get<CatalogFacets>('/nfts/facets', { signal });
   return data;
 }
 

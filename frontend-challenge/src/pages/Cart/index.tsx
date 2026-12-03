@@ -1,18 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import axios from 'axios';
-import { ChevronLeft, ShoppingCart } from 'lucide-react';
-import { fetchFeaturedNfts } from '../../adapters/catalogApi';
+import { ShoppingCart } from 'lucide-react';
+import { fetchCatalog } from '../../adapters/catalogApi';
 import {
-  fetchCartQuote, fetchSession, removeCartItem, updateCartCoupon, updateCartItem,
+  fetchCartQuote, removeCartItem, updateCartCoupon, updateCartItem,
 } from '../../adapters/shoppingApi';
-import { CartLineItem } from '../../components/CartLineItem';
+import { sessionOptions } from '../../state/session';
+import { CartLineItem, cartColumns } from '../../components/CartLineItem';
 import { CartSummary } from '../../components/CartSummary';
-import { NftCard } from '../../components/NftCard';
+import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
 import type { CartSelection, ShoppingError } from '../../models/ShoppingModel';
+import { RelatedNfts } from './RelatedNfts';
 
-const cartLayout = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:gap-8';
+// Proporções do Figma: tabela de 782px, 86px de respiro e resumo de 332px.
+const cartLayout = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20.75rem] lg:gap-x-21.5';
 
 type CartChange =
   | { action: 'quantity'; item: CartSelection }
@@ -37,8 +40,10 @@ function CartSkeleton() {
   return (
     <div role='status' className={cartLayout}>
       <span className='sr-only'>Carregando carrinho…</span>
-      <div aria-hidden className='skeleton h-56 rounded-xl' />
-      <div aria-hidden className='skeleton h-64 rounded-xl' />
+      <div aria-hidden className='grid gap-3'>
+        {[0, 1, 2].map(index => <div key={index} className='skeleton h-25 rounded-[14px] sm:h-17.5 sm:rounded-none' />)}
+      </div>
+      <div aria-hidden className='skeleton h-80 rounded-t-[28px] sm:rounded-none' />
     </div>
   );
 }
@@ -48,8 +53,8 @@ function CartContents({ owner }: { owner: string }) {
   const quoteKey = ['cart-quote', owner];
   const quote = useQuery({ queryKey: quoteKey, queryFn: ({ signal }) => fetchCartQuote(signal) });
   const suggestions = useQuery({
-    queryKey: ['featured-nfts'],
-    queryFn: ({ signal }) => fetchFeaturedNfts(signal),
+    queryKey: ['catalog', { sort: 'popular' }],
+    queryFn: ({ signal }) => fetchCatalog({ sort: 'popular' }, signal),
     enabled: Boolean(quote.data?.items.length),
   });
   const change = useMutation({
@@ -65,7 +70,7 @@ function CartContents({ owner }: { owner: string }) {
   if (quote.isPending) return <CartSkeleton />;
   if (quote.isError && !quote.data) {
     return (
-      <div role='alert' className='grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6'>
+      <div role='alert' className='grid justify-items-start gap-4 rounded-md border border-border bg-card p-6'>
         <p>Não foi possível consultar o carrinho.</p>
         <Button onClick={() => void quote.refetch()} disabled={quote.isFetching}>Tentar novamente</Button>
       </div>
@@ -76,7 +81,7 @@ function CartContents({ owner }: { owner: string }) {
   const { items } = quote.data;
   if (!items.length) {
     return (
-      <section className='grid justify-items-center gap-4 rounded-xl border border-border bg-card p-8 text-center sm:p-12'>
+      <section className='grid justify-items-center gap-4 rounded-md border border-border bg-card p-8 text-center sm:p-12'>
         <ShoppingCart size={28} aria-hidden className='text-text-accent' />
         <h2 className='text-lg font-bold'>Seu carrinho está vazio</h2>
         <Button asChild><Link to='/'>Explorar NFTs</Link></Button>
@@ -85,10 +90,16 @@ function CartContents({ owner }: { owner: string }) {
   }
 
   const couponError = change.isError && change.variables.action === 'coupon' ? message(change.error) : undefined;
-  const recommendations = suggestions.data?.filter(nft => !items.some(item => item.nftId === nft.id)) ?? [];
+  const recommendations = suggestions.data?.items.filter(nft => !items.some(item => item.nftId === nft.id)) ?? [];
   return (
     <div className={cartLayout}>
-      <section aria-label='Itens no carrinho' aria-busy={change.isPending} className='grid gap-3'>
+      <section aria-label='Itens no carrinho' aria-busy={change.isPending} className='grid gap-5 sm:gap-3'>
+        <div aria-hidden className={'hidden border-b border-primary/30 pr-6 pb-3 text-base leading-4 text-foreground sm:grid ' + cartColumns}>
+          <span className='font-bold'>NFTs</span>
+          <span className='font-medium'>Preço</span>
+          <span className='font-bold'>Edições</span>
+          <span className='font-medium'>Total</span>
+        </div>
         {items.map(line => (
           <CartLineItem
             key={JSON.stringify([line.nftId, line.editionId])}
@@ -105,30 +116,17 @@ function CartContents({ owner }: { owner: string }) {
         {quote.isError ? 'A cotação não pôde ser atualizada. Tente novamente ao recuperar a conexão.' :
           items.some(item => item.marketVersion > 0) ? 'Preço ou estoque atualizado. Confira a cotação do carrinho.' : ''}
       </div>
-      {recommendations.length > 0 && (
-        <section aria-labelledby='cart-recommendations' className='col-span-full hidden border-t border-border pt-8 lg:block'>
-          <h2 id='cart-recommendations' className='mb-5 text-lg font-semibold text-text-accent'>Mais NFTs para explorar</h2>
-          <div className='grid grid-cols-4 gap-4'>
-            {recommendations.map(nft => <NftCard key={nft.id} nft={nft} index={6} />)}
-          </div>
-        </section>
-      )}
+      {recommendations.length > 0 && <div className='col-span-full'><RelatedNfts items={recommendations} /></div>}
     </div>
   );
 }
 
 export function Cart() {
-  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => fetchSession(signal) });
+  const session = useQuery(sessionOptions);
 
   return (
-    <main className='mx-auto max-w-300 px-5 pb-12 sm:px-8'>
-      <header className='relative flex min-h-20 items-center justify-center sm:block sm:pb-6'>
-        <Link to='/' aria-label='Continuar explorando' className='absolute left-0 inline-flex size-10 items-center justify-center gap-2 rounded-full bg-card text-sm text-text-accent hover:text-foreground sm:static sm:my-5 sm:w-auto sm:rounded-md sm:bg-transparent'>
-          <ChevronLeft size={18} aria-hidden />
-          <span className='hidden sm:inline'>Continuar explorando</span>
-        </Link>
-        <h1 className='px-12 text-center text-base font-bold text-text-primary sm:px-0 sm:text-left sm:text-4xl'>Carrinho de NFTs</h1>
-      </header>
+    <main className='mx-auto max-w-[1264px] px-7 pb-12 sm:px-8 sm:pt-8'>
+      <PageHeader current='Carrinho' title='Carrinho de NFTs' back={{ to: '/', label: 'Continuar explorando' }} />
       {session.isPending && <CartSkeleton />}
       {session.isError && (
         <div role='alert' className='grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6'>

@@ -1,7 +1,7 @@
 import { http } from './http';
-import type { CartQuote, CartSelection, CollectorSession, Credentials } from '../models/ShoppingModel';
+import type { CartQuote, CartSelection, CollectorSession, Credentials, Registration } from '../models/ShoppingModel';
 
-export async function fetchSession(signal: AbortSignal) {
+export async function fetchSession(signal?: AbortSignal) {
   const { data } = await http.get<CollectorSession | null>('/session', { signal });
   return data;
 }
@@ -13,6 +13,11 @@ export async function signIn(credentials: Credentials) {
 
 export async function signOut() {
   await http.post('/session/logout');
+}
+
+export async function registerCollector(input: Registration) {
+  const { data } = await http.post<CollectorSession>('/session/register', input);
+  return data;
 }
 
 export async function fetchFavorites(signal: AbortSignal) {

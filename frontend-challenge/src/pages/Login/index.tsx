@@ -1,24 +1,26 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import axios from 'axios';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { signIn } from '../../adapters/shoppingApi';
+import { AuthModal, authInputClass, authSubmitClass } from '../../components/AuthModal';
 import { Button } from '../../components/ui/Button';
 import { replaceSession } from '../../state/session';
 
-const route = getRouteApi('/login');
-const inputClass = 'min-h-12 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground';
+const route = getRouteApi('/site/catalog/login');
 
 export function Login() {
   const { returnTo } = route.useSearch();
   const navigate = route.useNavigate();
   const client = useQueryClient();
   const [visible, setVisible] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState(false);
 
   const login = useMutation({
     mutationFn: signIn,
+    gcTime: 0,
     onSuccess: session => {
       replaceSession(client, session);
       return navigate({ href: returnTo ?? '/', replace: true });
@@ -36,35 +38,69 @@ export function Login() {
   const errorId = login.isError ? 'login-error' : undefined;
 
   return (
-    <main className='mx-auto grid min-h-svh max-w-300 content-center gap-8 px-5 py-8 md:grid-cols-2 md:items-center md:px-10'>
-      <div className='space-y-4 md:max-w-md'>
-        <Link to='/' className='inline-flex min-h-11 items-center gap-2 text-sm text-text-accent'>
-          <ArrowLeft size={16} aria-hidden /> Voltar ao catálogo
-        </Link>
-        <p className='text-lg font-bold text-text-primary'>KURIO<span className='text-primary'>.</span></p>
-        <p className='hidden text-3xl leading-tight font-bold text-text-primary uppercase md:block'>Seja dono do futuro da arte digital</p>
-      </div>
-      <section aria-labelledby='login-title' className='w-full max-w-md space-y-5 rounded-xl border border-border-soft bg-card p-5 sm:p-7'>
-        <h1 id='login-title' className='text-xl font-bold sm:text-2xl'>Entrar na Kurio</h1>
-        <form className='grid gap-4' onSubmit={submit}>
-          <div className='grid gap-2'>
-            <label htmlFor='login-email' className='text-sm'>E-mail da conta</label>
-            <input id='login-email' name='email' type='email' autoComplete='username' maxLength={254} required className={inputClass} aria-invalid={invalid || undefined} aria-describedby={errorId} />
-          </div>
-          <div className='grid gap-2'>
-            <label htmlFor='login-password' className='text-sm'>Senha</label>
-            <div className='relative'>
-              <input id='login-password' name='password' type={visible ? 'text' : 'password'} autoComplete='current-password' maxLength={128} required className={inputClass + ' pr-12'} aria-invalid={invalid || undefined} aria-describedby={errorId} />
-              <Button variant='ghost' size='icon' className='absolute inset-y-0 right-0 my-auto' aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={visible} onClick={() => setVisible(!visible)}>
-                {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
-              </Button>
-            </div>
-          </div>
-          {login.isError && <p id='login-error' role='alert' className='text-sm text-text-coral'>{invalid ? 'E-mail ou senha inválidos.' : 'Não foi possível entrar. Tente novamente.'}</p>}
-          <Button type='submit' className='mt-1 w-full rounded-full' disabled={login.isPending}>{login.isPending ? 'Entrando…' : 'Entrar'}</Button>
-        </form>
-      </section>
-    </main>
+    <AuthModal
+      mode='login'
+      title='Entrar na Kurio'
+      mobileTitle='Entrar'
+      description='Entre para gerenciar sua carteira, coleção e perfil de criador.'
+      returnTo={returnTo}
+      footer={<>Novo na Kurio? <Link to='/register' search={{ returnTo }} className='text-text-accent underline-offset-4 hover:underline'>Crie uma conta</Link></>}
+    >
+      <form className='grid gap-3' onSubmit={submit}>
+        <label htmlFor='login-email' className='sr-only'>E-mail da conta</label>
+        <input
+          id='login-email'
+          name='email'
+          type='email'
+          autoComplete='username'
+          placeholder='contato@email.com'
+          maxLength={254}
+          required
+          className={authInputClass}
+          aria-invalid={invalid || undefined}
+          aria-describedby={errorId}
+        />
+        <div className='relative'>
+          <label htmlFor='login-password' className='sr-only'>Senha</label>
+          <input
+            id='login-password'
+            name='password'
+            type={visible ? 'text' : 'password'}
+            autoComplete='current-password'
+            placeholder='Senha'
+            maxLength={128}
+            required
+            className={authInputClass + ' pr-12'}
+            aria-invalid={invalid || undefined}
+            aria-describedby={errorId}
+          />
+          <button
+            type='button'
+            className='absolute inset-y-0 right-1 my-auto grid size-10 place-items-center rounded-md text-secondary hover:text-foreground'
+            aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'}
+            aria-pressed={visible}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <Eye size={20} aria-hidden /> : <EyeOff size={20} aria-hidden />}
+          </button>
+        </div>
+        <div className='grid justify-items-end gap-2'>
+          <button type='button' className='text-sm leading-4 text-text-accent hover:underline' onClick={() => setRecoveryNotice(true)}>
+            Esqueceu a senha?
+          </button>
+          <p role='status' className={recoveryNotice ? 'text-right text-xs text-text-secondary' : 'sr-only'}>
+            {recoveryNotice && 'A recuperação de senha não está disponível nesta demonstração. Use uma das credenciais fictícias do README.'}
+          </p>
+        </div>
+        {login.isError && (
+          <p id='login-error' role='alert' className='text-sm text-text-coral'>
+            {invalid ? 'E-mail ou senha inválidos.' : 'Não foi possível entrar. Tente novamente.'}
+          </p>
+        )}
+        <Button type='submit' className={authSubmitClass + ' mt-7 sm:mt-3'} disabled={login.isPending}>
+          {login.isPending ? 'Entrando…' : 'Entrar'}
+        </Button>
+      </form>
+    </AuthModal>
   );
 }
-

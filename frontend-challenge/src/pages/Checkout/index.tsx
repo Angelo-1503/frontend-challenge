@@ -1,25 +1,43 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, Navigate, useRouter } from '@tanstack/react-router';
 import axios from 'axios';
-import { ChevronLeft, Wallet as WalletIcon } from 'lucide-react';
+import { Wallet as WalletIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { connectWallet, disconnectWallet, fetchOrder, fetchWallets, submitOrder } from '../../adapters/checkoutApi';
-import { fetchCartQuote, fetchSession } from '../../adapters/shoppingApi';
+import { connectWallet, disconnectWallet, fetchOrder, submitOrder } from '../../adapters/checkoutApi';
+import { fetchWallets } from '../../adapters/walletApi';
+import { fetchCartQuote } from '../../adapters/shoppingApi';
 import { CheckoutQuote } from '../../components/CheckoutQuote';
+import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useOrderUpdates } from '../../hooks/useOrderUpdates';
-import { networks } from '../../models/CheckoutModel';
-import type { CheckoutInput, CheckoutScenario, Network } from '../../models/CheckoutModel';
+import { walletProviders } from '../../models/CheckoutModel';
+import type { CheckoutInput, CheckoutScenario, CollectorDetails, Network, WalletProvider } from '../../models/CheckoutModel';
 import type { CollectorSession, ShoppingError } from '../../models/ShoppingModel';
-import { replaceSession } from '../../state/session';
+import { replaceSession, sessionOptions } from '../../state/session';
+import { suggestedUsername, validateCheckout } from '../../utils/checkoutValidation';
+import type { CheckoutErrors } from '../../utils/checkoutValidation';
+import { CollectorForm } from './CollectorForm';
+import { fieldIds, fieldOrder } from './checkoutFields';
+import { OrderLines, ProviderOptions, QuoteTotals, WalletCards } from './PaymentAside';
 
-const checkout = getRouteApi('/checkout');
-const fieldClass = 'min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm';
+const checkout = getRouteApi('/site/checkout');
 const layout = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]';
+/** Proporções do Figma: formulário de 763px, 32px de respiro e coluna de 405px. */
+const paymentLayout = 'grid items-start gap-8 lg:grid-cols-[minmax(0,763fr)_minmax(0,405fr)]';
 
 type Attempt = { key: string; input: CheckoutInput; scenario?: CheckoutScenario; id?: string };
-type Draft = Pick<CheckoutInput, 'name' | 'email' | 'walletId' | 'network'>;
+type Draft = Pick<CheckoutInput, 'name' | 'email'> &
+  Partial<Pick<CheckoutInput, 'walletId' | 'network' | 'provider'>> & { collector?: Partial<CollectorDetails> };
+
+function initialCollector(session: CollectorSession, draft: Draft | null): CollectorDetails {
+  return {
+    username: suggestedUsername(session.email), profileName: session.name,
+    secondaryWallet: '', referralCode: '', ensName: '', note: '',
+    ...draft?.collector,
+  };
+}
 
 function requestMessage(error: unknown, fallback: string) {
   return axios.isAxiosError<ShoppingError>(error) ? error.response?.data?.message ?? fallback : fallback;
@@ -37,16 +55,24 @@ function restoreCheckoutState<T>(key: string): T | null {
 function Payment({ session, scenario }: { session: CollectorSession; scenario?: CheckoutScenario }) {
   const client = useQueryClient();
   const navigate = checkout.useNavigate();
+  const router = useRouter();
   const quoteKey = ['cart-quote', session.id];
   const attemptKey = 'kurio:checkout:' + session.id;
   const draftKey = 'kurio:checkout-draft:' + session.id;
   const [attempt, setAttempt] = useState(() => restoreCheckoutState<Attempt>(attemptKey));
   const [draft] = useState(() => restoreCheckoutState<Draft>(draftKey));
   const [review, setReview] = useState<CheckoutInput | null>(null);
-  const [name, setName] = useState(draft?.name ?? '');
+  const [name, setName] = useState(draft?.name ?? session.name);
   const [email, setEmail] = useState(draft?.email ?? session.email);
-  const [walletId, setWalletId] = useState(draft?.walletId ?? 'primary');
-  const [network, setNetwork] = useState<Network>(draft?.network ?? 'Ethereum');
+  const [walletChoice, setWalletId] = useState(draft?.walletId);
+  const [networkChoice, setNetwork] = useState<Network | undefined>(draft?.network);
+  const [providerChoice, setProvider] = useState<WalletProvider | undefined>(
+    walletProviders.find(option => option === draft?.provider),
+  );
+  const [collector, setCollector] = useState(() => initialCollector(session, draft));
+  const [errors, setErrors] = useState<CheckoutErrors>({});
+  // Abaixo de 640px o layout mobile mostra só a linha "Total:" acima do botão.
+  const mobile = useMediaQuery('(max-width: 639.98px)');
   const [connected, setConnected] = useState(false);
   const [outdated, setOutdated] = useState(false);
   const sending = useRef(false);
@@ -58,13 +84,18 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   const wallets = useQuery({
     queryKey: ['wallets', session.id], queryFn: ({ signal }) => fetchWallets(signal), enabled: !attempt,
   });
+  const selectedWallet = wallets.data?.find(wallet => wallet.id === walletChoice) ?? wallets.data?.[0];
+  const walletId = selectedWallet?.id ?? '';
+  const network = networkChoice ?? selectedWallet?.network ?? 'Ethereum';
+  // O "Tipo de carteira" cadastrado é o aplicativo padrão; o colecionador pode trocar no pagamento.
+  const provider = providerChoice ?? selectedWallet?.provider ?? 'MetaMask';
   const order = useQuery({
     queryKey: ['order', session.id, orderId],
     queryFn: orderId ? ({ signal }) => fetchOrder(orderId, signal) : skipToken,
     refetchInterval: query => query.state.data?.status === 'pending' ? 5000 : false,
   });
   const orderStatus = order.data?.status;
-  useOrderUpdates(session.id, orderStatus === 'pending' ? orderId : undefined);
+  const realtimeInterrupted = useOrderUpdates(session.id, orderStatus === 'pending' ? orderId : undefined);
 
   function persist(next: Attempt | null) {
     if (next) sessionStorage.setItem(attemptKey, JSON.stringify(next));
@@ -73,8 +104,9 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   }
 
   useEffect(() => {
-    sessionStorage.setItem(draftKey, JSON.stringify({ name, email, walletId, network }));
-  }, [draftKey, name, email, walletId, network]);
+    const next: Draft = { name, email, walletId: walletChoice, network: networkChoice, provider: providerChoice, collector };
+    sessionStorage.setItem(draftKey, JSON.stringify(next));
+  }, [draftKey, name, email, walletChoice, networkChoice, providerChoice, collector]);
 
   useEffect(() => {
     if (orderStatus === 'confirmed' && orderId) {
@@ -136,9 +168,39 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
     event.preventDefault();
     const currentQuote = quote.data;
     if (!connected || !currentQuote || !currentQuote.items.length) return;
+    const details = {
+      name: name.trim(), email: email.trim(), walletId, network, provider,
+      collector: {
+        username: collector.username.trim(), profileName: collector.profileName.trim(),
+        secondaryWallet: collector.secondaryWallet.trim(), referralCode: collector.referralCode.trim().toUpperCase(),
+        ensName: collector.ensName.trim().toLowerCase(), note: collector.note.trim(),
+      },
+    };
+    const found = validateCheckout(details);
+    setErrors(found);
+    const first = fieldOrder.find(field => found[field]);
+    if (first) {
+      document.getElementById(fieldIds[first])?.focus();
+      return;
+    }
     purchase.reset();
     setOutdated(false);
-    setReview({ name: name.trim(), email: email.trim(), walletId, network, quote: currentQuote });
+    setReview({ ...details, quote: currentQuote });
+  }
+
+  function updateCollector(patch: Partial<CollectorDetails>) {
+    setCollector(previous => ({ ...previous, ...patch }));
+    setErrors(previous => {
+      const next = { ...previous };
+      for (const field of Object.keys(patch) as (keyof CollectorDetails)[]) delete next[field];
+      return next;
+    });
+  }
+
+  function updateProvider(next: WalletProvider) {
+    setConnected(false);
+    connection.reset();
+    setProvider(next);
   }
 
   function updateWallet(nextWallet: string, nextNetwork: Network) {
@@ -170,13 +232,16 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
             <p className='text-sm text-text-secondary'>Rede {current.network} · Carteira {current.wallet.label}</p>
             {current.status === 'pending' && (
               <p className='text-sm text-text-secondary'>
-                {order.isRefetchError ? 'A conexão caiu. O pedido continua em processamento e será consultado novamente.' : 'Aguardando a confirmação da simulação.'}
+                {realtimeInterrupted || order.isRefetchError ? 'Conexão interrompida. O pedido continua em processamento.' : 'Aguardando a confirmação da simulação.'}
               </p>
             )}
             {current.status === 'declined' && (
               <>
                 <p className='text-sm text-text-secondary'>Seus NFTs continuam no carrinho.</p>
-                <Button onClick={restart}>Revisar pagamento</Button>
+                <div className='flex flex-wrap gap-3'>
+                  <Button onClick={restart}>Revisar pagamento</Button>
+                  <Button asChild variant='outline'><Link to='/cart'>Voltar ao carrinho</Link></Button>
+                </div>
               </>
             )}
           </section>
@@ -205,7 +270,13 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   }
 
   if (quote.isPending || wallets.isPending) {
-    return <div role='status' className='skeleton h-72 rounded-xl'><span className='sr-only'>Carregando pagamento…</span></div>;
+    return (
+      <div role='status' className={paymentLayout}>
+        <span className='sr-only'>Carregando pagamento…</span>
+        <div aria-hidden className='skeleton h-120 rounded-md' />
+        <div aria-hidden className='skeleton h-120 rounded-md' />
+      </div>
+    );
   }
   if (quote.isError || wallets.isError) {
     return (
@@ -217,74 +288,132 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   }
   if (!quote.data.items.length) return <p className='text-sm text-text-secondary'>Seu carrinho está vazio.</p>;
 
-  const selectedWallet = wallets.data.find(wallet => wallet.id === walletId);
   const unavailable = quote.data.items.some(item => item.quantity > item.available);
   const changed = review !== null && JSON.stringify(review.quote) !== JSON.stringify(quote.data);
   const notice = outdated || changed;
+  const manageWallets = {
+    to: '/wallets',
+    search: { returnTo: router.buildLocation({ to: '/checkout', search: { scenario } }).href },
+  } as const;
+  const locked = connection.isPending || review !== null;
 
   return (
-    <div className={layout}>
-      <div className='space-y-5'>
+    <div className={paymentLayout + ' lg:grid-rows-[auto_1fr]'}>
+      <div className='grid gap-5 lg:row-span-2'>
         {notice && <p role='alert' className='text-sm text-text-coral'>{requestMessage(purchase.error, 'A cotação mudou. Revise os valores antes de confirmar.')}</p>}
         {unavailable && <p role='alert' className='text-sm text-text-coral'>Revise a disponibilidade dos itens no carrinho antes de continuar.</p>}
         {review ? (
-          <section className='space-y-4 rounded-xl border border-border bg-card p-5'>
-            <h2 className='text-lg font-bold'>Revisar pagamento</h2>
-            <p className='text-sm text-text-secondary'>{review.name} · {review.email}</p>
-            <p className='text-sm text-text-secondary'>{selectedWallet?.label} · {review.network}</p>
+          <section aria-labelledby='review-title' className='grid gap-5 rounded-md border border-border bg-card p-5 sm:p-6'>
+            <h2 id='review-title' className='text-lg font-bold text-foreground'>Revisar pagamento</h2>
+            <dl className='grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2'>
+              {([
+                ['Nome de exibição', review.name],
+                ['E-mail', review.email],
+                ['Nome de usuário', review.collector.username],
+                ['Nome do perfil', review.collector.profileName],
+                ['Carteira', (selectedWallet?.label ?? '') + ' · ' + (selectedWallet?.address ?? '')],
+                ['Aplicativo e rede', review.provider + ' · ' + review.network],
+                ['ENS ou carteira secundária', review.collector.secondaryWallet],
+                ['Código de indicação', review.collector.referralCode],
+                ['Nome ENS', review.collector.ensName && review.collector.ensName + '.eth'],
+                ['Observação', review.collector.note],
+              ] as const).filter(([, value]) => value).map(([label, value]) => (
+                <div key={label} className='min-w-0'>
+                  <dt className='text-xs text-text-secondary'>{label}</dt>
+                  <dd className='mt-1 break-all text-foreground'>{value}</dd>
+                </div>
+              ))}
+            </dl>
             <div className='flex flex-wrap gap-3'>
               <Button variant='outline' onClick={() => { setReview(null); setOutdated(false); purchase.reset(); }}>Voltar e revisar</Button>
               <Button
+                className='font-bold text-ink'
                 disabled={changed || unavailable || quote.isFetching || purchase.isPending}
                 onClick={() => send({ key: crypto.randomUUID(), input: review, scenario })}
               >Confirmar pagamento</Button>
             </div>
           </section>
         ) : (
-          <form className='space-y-5' onSubmit={handleReview}>
-            <section className='space-y-4 rounded-xl border border-border bg-card p-5'>
-              <h2 className='text-lg font-bold'>Carteira e rede</h2>
-              <fieldset className='grid gap-3' disabled={connection.isPending}>
-                <legend className='mb-2 text-sm text-text-secondary'>Carteiras cadastradas</legend>
-                {wallets.data.map(wallet => (
-                  <label key={wallet.id} className='flex items-center gap-3 rounded-lg border border-border-soft bg-background p-3 text-sm'>
-                    <input type='radio' name='wallet' checked={wallet.id === walletId} onChange={() => updateWallet(wallet.id, wallet.network)} className='accent-primary' />
-                    <span>
-                      <strong>{wallet.label}</strong>
-                      <span className='mt-1 block text-xs text-text-secondary'>{wallet.address} · {wallet.network}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <div className='grid gap-2'>
-                <label htmlFor='checkout-network' className='text-sm'>Rede do pagamento</label>
-                <select id='checkout-network' className={fieldClass} disabled={connection.isPending} value={network} onChange={event => updateWallet(walletId, event.target.value as Network)}>
-                  {networks.map(option => <option key={option}>{option}</option>)}
-                </select>
-              </div>
-              <Button variant='outline' disabled={!selectedWallet || connection.isPending} onClick={() => connection.mutate(connected ? 'disconnect' : 'connect')}>
-                <WalletIcon size={16} aria-hidden />
-                {connection.isPending ? 'Aguarde…' : connected ? 'Desconectar carteira' : 'Conectar carteira'}
-              </Button>
-              {connected && <p role='status' className='text-sm text-text-accent'>Carteira conectada.</p>}
-              {connection.isError && <p role='alert' className='text-sm text-text-coral'>{requestMessage(connection.error, 'Falha na conexão da carteira.')}</p>}
-            </section>
-            <section className='space-y-4 rounded-xl border border-border bg-card p-5'>
-              <h2 className='text-lg font-bold'>Dados do comprador</h2>
-              <div className='grid gap-2'>
-                <label htmlFor='checkout-name' className='text-sm'>Nome completo</label>
-                <input id='checkout-name' className={fieldClass} value={name} onChange={event => setName(event.target.value)} autoComplete='name' required minLength={2} maxLength={100} />
-              </div>
-              <div className='grid gap-2'>
-                <label htmlFor='checkout-email' className='text-sm'>E-mail para o pedido</label>
-                <input id='checkout-email' className={fieldClass} value={email} onChange={event => setEmail(event.target.value)} type='email' autoComplete='email' required maxLength={254} />
-              </div>
-            </section>
-            <Button type='submit' disabled={!connected || unavailable || connection.isPending} className='w-full rounded-full'>Revisar pagamento</Button>
+          <form id='checkout-form' onSubmit={handleReview} noValidate>
+            <CollectorForm
+              name={name}
+              email={email}
+              network={network}
+              walletId={walletId}
+              wallets={wallets.data}
+              collector={collector}
+              errors={errors}
+              disabled={connection.isPending}
+              manageWallets={manageWallets}
+              onName={value => { setName(value); setErrors(previous => ({ ...previous, name: undefined })); }}
+              onEmail={value => { setEmail(value); setErrors(previous => ({ ...previous, email: undefined })); }}
+              onNetwork={value => updateWallet(walletId, value)}
+              onWallet={id => {
+                const wallet = wallets.data.find(item => item.id === id);
+                if (wallet) {
+                  updateWallet(wallet.id, wallet.network);
+                  setProvider(wallet.provider);
+                }
+              }}
+              onCollector={updateCollector}
+            />
           </form>
         )}
       </div>
-      <CheckoutQuote quote={quote.data} />
+
+      {/* No mobile, a escolha de carteira vem antes do formulário, como no frame mobile. */}
+      <div className='grid gap-6 max-lg:order-first lg:col-start-2'>
+        <WalletCards
+          wallets={wallets.data}
+          walletId={walletId}
+          disabled={locked}
+          manageWallets={manageWallets}
+          onSelect={wallet => {
+            updateWallet(wallet.id, wallet.network);
+            setProvider(wallet.provider);
+          }}
+        />
+        {wallets.data.length === 0 && (
+          <p className='text-sm text-text-secondary'>Sua conta ainda não tem uma carteira cadastrada.</p>
+        )}
+        {!mobile && <OrderLines quote={quote.data} />}
+        {!mobile && <QuoteTotals quote={quote.data} />}
+        <ProviderOptions provider={provider} disabled={locked} onSelect={updateProvider} />
+        <div className='grid gap-2'>
+          <Button
+            variant='outline'
+            className='h-11.25 rounded-[3px] border-primary'
+            disabled={!selectedWallet || locked}
+            onClick={() => connection.mutate(connected ? 'disconnect' : 'connect')}
+          >
+            <WalletIcon size={16} aria-hidden />
+            {connection.isPending ? 'Aguarde…' : connected ? 'Desconectar carteira' : 'Conectar carteira'}
+          </Button>
+          {connected && <p role='status' className='text-sm text-text-accent'>Carteira conectada.</p>}
+          {connection.isError && <p role='alert' className='text-sm text-text-coral'>{requestMessage(connection.error, 'Falha na conexão da carteira.')}</p>}
+        </div>
+      </div>
+
+      <div className='grid gap-4 lg:col-start-2'>
+        {mobile && (
+          <p className='flex justify-end gap-7 text-base leading-4 font-bold text-foreground'>
+            Total: <span className='text-lg text-text-accent'>{quote.data.total} ETH</span>
+          </p>
+        )}
+        {!review && (
+          <Button
+            type='submit'
+            form='checkout-form'
+            disabled={!connected || unavailable || connection.isPending}
+            className={
+              'h-11.25 rounded-lg text-[.9375rem] font-bold text-ink ' +
+              'max-sm:h-15 max-sm:rounded-full max-sm:bg-linear-to-b max-sm:from-primary-light max-sm:to-primary-dark'
+            }
+          >
+            Revisar pagamento
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -297,16 +426,13 @@ export function Checkout() {
   const { scenario } = checkout.useSearch();
   const router = useRouter();
   const returnTo = router.buildLocation({ to: '/checkout', search: { scenario } }).href;
-  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => fetchSession(signal) });
+  const session = useQuery(sessionOptions);
 
   return (
-    <main className='mx-auto max-w-300 px-5 pb-12 sm:px-8'>
-      <header className='py-6 sm:py-8'>
-        <Link to='/cart' className='mb-4 inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-text-accent'>
-          <ChevronLeft size={18} aria-hidden /> Voltar ao carrinho
-        </Link>
-        <h1 className='text-2xl font-bold sm:text-4xl'>Pagamento</h1>
-      </header>
+    <main className='mx-auto max-w-[1264px] px-7 pb-12 sm:px-8 sm:pt-8'>
+      <div className='sm:mb-5'>
+        <PageHeader current='Pagamento' title='Pagamento com carteira' back={{ to: '/cart', label: 'Voltar para o carrinho' }} />
+      </div>
       {session.isPending && <div role='status' className='skeleton h-48 rounded-xl'><span className='sr-only'>Carregando sessão…</span></div>}
       {session.isError && <div role='alert' className='space-y-3'><p>Não foi possível carregar a sessão.</p><Button onClick={() => void session.refetch()}>Tentar novamente</Button></div>}
       {session.isSuccess && (session.data

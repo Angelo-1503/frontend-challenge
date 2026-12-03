@@ -6,6 +6,7 @@ export interface CartSelection {
 
 export interface CollectorSession {
   id: string;
+  name: string;
   email: string;
   expiresAt: number;
 }
@@ -13,6 +14,11 @@ export interface CollectorSession {
 export interface Credentials {
   email: string;
   password: string;
+}
+
+export interface Registration extends Credentials {
+  name: string;
+  confirmPassword: string;
 }
 
 export interface CartLine extends CartSelection {
@@ -36,5 +42,6 @@ export interface CartQuote {
 
 export interface ShoppingError {
   message: string;
+  fields?: Partial<Record<keyof Registration, string>>;
 }
 

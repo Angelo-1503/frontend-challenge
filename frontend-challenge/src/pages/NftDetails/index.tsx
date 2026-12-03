@@ -1,26 +1,30 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import axios from 'axios';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Star } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { fetchNft } from '../../adapters/catalogApi';
-import { fetchSession } from '../../adapters/shoppingApi';
+import { sessionOptions } from '../../state/session';
 import { FavoriteNft } from '../../components/FavoriteNft';
 import { NftCard } from '../../components/NftCard';
 import { NftGallery } from '../../components/NftGallery';
 import { NftPurchase } from '../../components/NftPurchase';
 import { Button } from '../../components/ui/Button';
 import type { NftDetails as NftDetailsModel } from '../../models/NftModel';
+import { NftShare } from './NftShare';
 
-const detail = getRouteApi('/nfts/$nftId');
-const detailGrid = 'grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12';
-const tabClass = 'min-h-11 border-b-2 border-transparent px-2 text-sm text-text-secondary data-[state=active]:border-primary data-[state=active]:text-text-accent';
+const detail = getRouteApi('/site/nfts/$nftId');
+const detailGrid = 'grid items-start gap-3 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)]';
+const tabClass = 'min-h-11 border-b-2 border-transparent pr-2 text-left text-sm text-foreground sm:text-base data-[state=active]:border-primary data-[state=active]:font-bold data-[state=active]:text-text-accent';
+const ratingFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
 function DetailSkeleton() {
   return (
     <div role='status' className={detailGrid}>
       <span className='sr-only'>Carregando NFT…</span>
-      <div className='skeleton aspect-square rounded-2xl' aria-hidden='true' />
+      <div className='lg:pl-31' aria-hidden='true'>
+        <div className='skeleton aspect-square w-full max-w-[448px] rounded-2xl' />
+      </div>
       <div className='grid gap-4' aria-hidden='true'>
         <div className='skeleton h-8 w-3/4 rounded-md' />
         <div className='skeleton h-5 w-1/3 rounded-md' />
@@ -32,67 +36,123 @@ function DetailSkeleton() {
 }
 
 function NftDescription({ nft }: { nft: NftDetailsModel }) {
+  const paragraphs = nft.details?.paragraphs ?? [nft.description];
+  const facts = nft.details?.facts ?? [{ label: 'Rede', text: nft.network }];
+
   return (
-    <Tabs.Root defaultValue='details' className='mt-10 lg:mt-16'>
-      <Tabs.List aria-label='Informações da obra' className='flex flex-wrap gap-3 border-b border-border'>
-        <Tabs.Trigger value='details' className={tabClass}>Sobre o NFT</Tabs.Trigger>
-        <Tabs.Trigger value='attributes' className={tabClass}>Atributos do colecionável</Tabs.Trigger>
+    <Tabs.Root defaultValue='details' className='mt-12 lg:mt-24'>
+      <Tabs.List aria-label='Informações da obra' className='flex flex-wrap gap-x-4 border-b border-border sm:gap-x-8'>
+        <Tabs.Trigger value='details' className={tabClass}>Detalhes do NFT</Tabs.Trigger>
+        <Tabs.Trigger value='reviews' className={tabClass}>
+          Avaliações de colecionadores ({nft.rating?.count ?? 0})
+        </Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value='details' className='rounded-md py-6'>
-        <h2 className='mb-3 text-lg font-bold'>Sobre a obra</h2>
-        <p className='max-w-3xl text-sm leading-relaxed text-text-secondary'>{nft.description}</p>
-      </Tabs.Content>
-      <Tabs.Content value='attributes' className='rounded-md py-6'>
-        <dl className='grid gap-3 sm:grid-cols-3'>
-          {nft.attributes.map(attribute => (
-            <div key={attribute.name} className='rounded-lg border border-border bg-card p-4'>
-              <dt className='text-xs text-text-muted'>{attribute.name}</dt>
-              <dd className='mt-2 text-sm font-semibold'>{attribute.value}</dd>
+      <Tabs.Content value='details' className='space-y-4 rounded-sm pt-3 text-sm leading-6 text-text-secondary sm:pt-4'>
+        <div className='space-y-5 sm:space-y-6'>
+          {paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        </div>
+        <dl className='space-y-3.5'>
+          {facts.map(fact => (
+            <div key={fact.label}>
+              <dt className='font-bold text-foreground'>{fact.label}:</dt>
+              <dd>{fact.text}</dd>
             </div>
           ))}
         </dl>
+      </Tabs.Content>
+      <Tabs.Content value='reviews' className='space-y-2 rounded-sm pt-4 text-sm leading-6 text-text-secondary'>
+        {nft.rating ? (
+          <>
+            <p className='flex items-center gap-2'>
+              <Star size={18} className='fill-primary text-primary' aria-hidden />
+              <strong className='text-foreground'>{ratingFormat.format(nft.rating.average)} de 5</strong>
+              <span>· {nft.rating.count} avaliações</span>
+            </p>
+            <p>Os comentários individuais não estão disponíveis nesta demonstração.</p>
+          </>
+        ) : <p>Este NFT ainda não tem avaliações.</p>}
       </Tabs.Content>
     </Tabs.Root>
   );
 }
 
+function NftRating({ rating, compact }: {
+  rating: NonNullable<NftDetailsModel['rating']>;
+  compact?: boolean;
+}) {
+  return (
+    <span className={compact
+      ? 'flex shrink-0 items-center gap-1 rounded-full border border-primary/60 px-1.5 py-0.5 text-xs sm:hidden'
+      : 'hidden items-center gap-2 text-sm sm:flex'}>
+      <span className='sr-only'>{rating.average} de 5 em {rating.count} avaliações</span>
+      <span aria-hidden='true' className='flex items-center gap-1'>
+        {Array.from({ length: compact ? 1 : 5 }, (_, index) => (
+          <Star key={index} size={compact ? 12 : 16} className={index < Math.floor(rating.average)
+            ? 'fill-primary text-primary'
+            : 'fill-text-secondary text-text-secondary'} />
+        ))}
+        <span className='text-foreground'>
+          {compact ? rating.average + '(' + rating.count + ')' : rating.count + ' avaliações'}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function NftMetadata({ nft }: { nft: NftDetailsModel }) {
+  const attributes = nft.attributes.filter(attribute => attribute.name !== 'Estilo' && attribute.name !== 'Coleção');
+
+  return (
+    <dl aria-label='Dados do NFT' className='space-y-2 text-sm text-text-secondary'>
+      <div className='flex flex-wrap gap-x-2'><dt>ID do token:</dt><dd>#{nft.tokenId}</dd></div>
+      <div className='flex flex-wrap gap-x-2'><dt>Coleção:</dt><dd>{nft.collection}</dd></div>
+      <div className='flex flex-wrap gap-x-2'><dt>Atributos:</dt><dd>{attributes.map(attribute => attribute.value).join(', ')}</dd></div>
+      <div className='flex flex-wrap gap-x-2'><dt>Rede:</dt><dd>{nft.network}</dd></div>
+    </dl>
+  );
+}
+
 function DetailContent({ nft }: { nft: NftDetailsModel }) {
-  const session = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => fetchSession(signal) });
+  const session = useQuery(sessionOptions);
 
   return (
     <>
       <article aria-labelledby='nft-title'>
         <div className={detailGrid}>
           <NftGallery title={nft.title} gallery={nft.gallery} />
-          <div className='min-w-0 space-y-5'>
-            <div className='flex items-start justify-between gap-3'>
-              <div>
-                <p className='text-xs text-text-secondary'>{nft.collection}</p>
-                <h1 id='nft-title' className='mt-2 text-xl font-bold text-text-primary sm:text-3xl'>{nft.title}</h1>
-              </div>
-              {session.isSuccess && <FavoriteNft nftId={nft.id} session={session.data} />}
+          <div className='min-w-0 space-y-3.5 rounded-3xl bg-card p-4 sm:bg-transparent sm:p-0'>
+            <div className='flex items-center justify-between gap-2'>
+              <h1 id='nft-title' className='text-lg font-bold text-text-primary sm:text-3xl'>{nft.title}</h1>
+              {nft.rating && <NftRating rating={nft.rating} compact />}
+              {session.isSuccess && (
+                <div className='absolute top-3.5 right-6 sm:static'>
+                  <FavoriteNft nftId={nft.id} session={session.data} />
+                </div>
+              )}
             </div>
-            <p className='font-semibold text-text-accent'>{nft.price} ETH</p>
-            <p className='max-w-prose text-sm leading-relaxed text-text-secondary'>{nft.description}</p>
-            <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-4 text-sm'>
-              <dt className='text-text-muted'>ID do token</dt><dd>#{nft.tokenId}</dd>
-              <dt className='text-text-muted'>Coleção</dt><dd>{nft.collection}</dd>
-              <dt className='text-text-muted'>Rede</dt><dd>{nft.network}</dd>
-            </dl>
-            {session.isPending && <div role='status' className='skeleton h-32 rounded-xl'><span className='sr-only'>Carregando sessão…</span></div>}
+            <div className='hidden items-center justify-between gap-3 border-b border-border pb-3 sm:flex'>
+              <span className='text-2xl font-bold text-text-accent'>{nft.price} ETH</span>
+              {nft.rating && <NftRating rating={nft.rating} />}
+            </div>
+            <div className='space-y-1'>
+              <h2 className='hidden text-sm font-bold text-foreground sm:block'>Sobre este NFT:</h2>
+              <p className='max-w-prose text-sm leading-relaxed text-text-secondary'>{nft.description}</p>
+            </div>
+            <NftPurchase nft={nft} session={session.data} metadata={<NftMetadata nft={nft} />} />
+            <NftShare title={nft.title} />
+            {session.isPending && <p role='status' className='sr-only'>Carregando sessão…</p>}
             {session.isError && (
               <p role='alert' className='text-sm text-text-coral'>
                 Não foi possível consultar a sessão. <button type='button' className='underline' onClick={() => void session.refetch()}>Tentar novamente</button>
               </p>
             )}
-            {session.isSuccess && <NftPurchase nft={nft} session={session.data} />}
           </div>
         </div>
         <NftDescription nft={nft} />
       </article>
       {nft.related.length > 0 && (
         <section aria-labelledby='related-title' className='mt-8 border-t border-border pt-8'>
-          <h2 id='related-title' className='mb-5 text-lg font-bold'>Mais desta coleção</h2>
+          <h2 id='related-title' className='mb-5 text-lg font-bold text-text-accent'>Mais desta coleção</h2>
           <div className='grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5'>
             {nft.related.map(item => <NftCard key={item.id} nft={item} index={6} />)}
           </div>
@@ -112,12 +172,16 @@ export function NftDetails() {
   const missing = axios.isAxiosError(result.error) && result.error.response?.status === 404;
 
   return (
-    <main className='mx-auto max-w-300 px-5 pb-12 sm:px-8'>
-      <nav aria-label='Navegação do detalhe' className='py-5 sm:py-8'>
-        <Link to='/' className='inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-text-accent hover:text-foreground'>
+    <main className='relative mx-auto max-w-[1264px] px-6 pb-12 sm:px-8'>
+      <nav aria-label='Navegação do detalhe' className='py-3.5 sm:pt-7 sm:pb-2'>
+        <Link to='/' aria-label='Voltar ao catálogo' className='inline-flex size-10 items-center justify-center rounded-full border border-border bg-card text-text-accent hover:text-foreground sm:hidden'>
           <ChevronLeft size={18} aria-hidden />
-          Voltar ao catálogo
         </Link>
+        <div className='hidden items-center gap-2 text-sm text-foreground sm:flex'>
+          <Link to='/' className='rounded-sm hover:text-text-accent'>Início</Link>
+          <span aria-hidden='true'>/</span>
+          <Link to='/' hash='catalogo' className='rounded-sm hover:text-text-accent'>Mercado</Link>
+        </div>
       </nav>
       {result.isPending && <DetailSkeleton />}
       {result.isError && (

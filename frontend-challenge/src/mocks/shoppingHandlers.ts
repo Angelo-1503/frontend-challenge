@@ -1,16 +1,12 @@
-import { http, HttpResponse } from 'msw';
-import type { CartSelection, CollectorSession } from '../models/ShoppingModel';
+import { delay, http, HttpResponse } from 'msw';
+import type { CartSelection, Registration } from '../models/ShoppingModel';
+import { validateRegistration } from '../utils/registration';
 import { findNftDetails } from './detailFixtures';
 import { activeCoupon, quoteCart } from './cartQuote';
+import { authenticate, endSession, registerAccount, session, startSession } from './collectorAccounts';
 
-const collectors = [
-  { id: 'ana', email: 'ana@kurio.example' },
-  { id: 'rui', email: 'rui@kurio.example' },
-];
-const demoDigest = '93bd8263ed0d0d4c9ade37d82146503abf669e0e9e67bddd1c47245d63536f06';
-const sessionKey = 'kurio:session';
-const sessionDuration = 60 * 60 * 1000;
 const guestCartKey = 'kurio:cart:guest';
+const pendingFavoriteFailures = new Set<string>();
 
 export function readList<T>(key: string): T[] {
   try {
@@ -25,26 +21,6 @@ export function writeList<T>(key: string, values: T[]) {
   localStorage.setItem(key, JSON.stringify(values));
 }
 
-export function session(): CollectorSession | null {
-  const stored = localStorage.getItem(sessionKey);
-  if (!stored) return null;
-  const previous = collectors.find(user => user.id === stored);
-  if (previous) return startSession(previous);
-  try {
-    const { id, expiresAt } = JSON.parse(stored) as Partial<CollectorSession>;
-    const user = collectors.find(user => user.id === id);
-    return user && typeof expiresAt === 'number' && expiresAt > Date.now() ? { ...user, expiresAt } : null;
-  } catch {
-    return null;
-  }
-}
-
-function startSession(user: (typeof collectors)[number]): CollectorSession {
-  const expiresAt = Date.now() + sessionDuration;
-  localStorage.setItem(sessionKey, JSON.stringify({ id: user.id, expiresAt }));
-  return { ...user, expiresAt };
-}
-
 export function cartKey() {
   const current = session();
   return current ? 'kurio:cart:' + current.id : guestCartKey;
@@ -52,11 +28,6 @@ export function cartKey() {
 
 export function error(message: string, status: number) {
   return HttpResponse.json({ message }, { status });
-}
-
-async function digest(text: string) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function sameEdition(first: CartSelection, second: CartSelection) {
@@ -117,15 +88,39 @@ function saveCartItem(selection: CartSelection, increment: boolean) {
 
 export const shoppingHandlers = [
   http.get('/api/session', () => HttpResponse.json(session())),
+  http.post('/api/session/register', async ({ request }) => {
+    const body = await request.json().catch(() => null) as Partial<Record<keyof Registration, unknown>> | null;
+    function field(name: keyof Registration) {
+      const value = body?.[name];
+      return typeof value === 'string' ? value : '';
+    }
+    const input = {
+      name: field('name'), email: field('email'), password: field('password'), confirmPassword: field('confirmPassword'),
+    };
+    const fields = validateRegistration(input);
+    if (Object.keys(fields).length) {
+      return HttpResponse.json({ message: 'Revise os dados do cadastro.', fields }, { status: 422 });
+    }
+
+    const account = await registerAccount(input);
+    if (!account) {
+      const message = 'Já existe uma conta com este e-mail.';
+      return HttpResponse.json({ message, fields: { email: message } }, { status: 409 });
+    }
+
+    const current = startSession(account);
+    mergeGuestCart();
+    return HttpResponse.json(current, { status: 201 });
+  }),
   http.post('/api/session/login', async ({ request }) => {
     const credentials = await request.json().catch(() => null) as { email?: unknown; password?: unknown } | null;
     if (typeof credentials?.email !== 'string' || typeof credentials.password !== 'string') {
       return error('Informe e-mail e senha.', 422);
     }
 
-    const email = credentials.email.trim().toLowerCase();
-    const user = collectors.find(collector => collector.email === email);
-    if (!user || await digest(credentials.password) !== demoDigest) {
+    const user = credentials.email.length <= 254 && credentials.password.length <= 128
+      ? await authenticate(credentials.email, credentials.password) : null;
+    if (!user) {
       return error('E-mail ou senha inválidos.', 401);
     }
 
@@ -134,9 +129,7 @@ export const shoppingHandlers = [
     return HttpResponse.json(current);
   }),
   http.post('/api/session/logout', () => {
-    const current = session();
-    if (current) sessionStorage.removeItem('kurio:wallet-connection:' + current.id);
-    localStorage.removeItem(sessionKey);
+    endSession();
     return new HttpResponse(null, { status: 204 });
   }),
   http.get('/api/favorites', () => {
@@ -144,12 +137,22 @@ export const shoppingHandlers = [
     if (!current) return error('Entre para acessar seus favoritos.', 401);
     return HttpResponse.json(readList<string>('kurio:favorites:' + current.id));
   }),
+  http.post('/api/mock/favorites/fail-next', () => {
+    const current = session();
+    if (!current) return error('Entre para simular a falha de favoritos.', 401);
+    pendingFavoriteFailures.add(current.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.put('/api/favorites/:id', async ({ params, request }) => {
     const payload = await request.json().catch(() => null) as { selected?: unknown } | null;
     const current = session();
     if (!current) return error('Entre para alterar seus favoritos.', 401);
     if (typeof params.id !== 'string' || !findNftDetails(params.id)) return error('NFT não encontrado.', 404);
     if (typeof payload?.selected !== 'boolean') return error('Seleção inválida.', 422);
+    if (pendingFavoriteFailures.delete(current.id)) {
+      await delay(300);
+      return error('Favoritos temporariamente indisponíveis.', 503);
+    }
 
     const key = 'kurio:favorites:' + current.id;
     const favorites = new Set(readList<string>(key));

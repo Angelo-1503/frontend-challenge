@@ -2,9 +2,9 @@ import { Link } from '@tanstack/react-router';
 import type { Nft } from '../../models/NftModel';
 import { NftArtwork } from '../NftArtwork';
 
-export function NftCard({ nft, index = 0 }: { nft: Nft; index?: number }) {
+export function NftCard({ nft, index = 0, staggered = false }: { nft: Nft; index?: number; staggered?: boolean }) {
   return (
-    <article className='min-w-0'>
+    <article className={'min-w-0' + (staggered ? ' max-sm:translate-y-6' : '')}>
       <Link
         to='/nfts/$nftId'
         params={{ nftId: nft.id }}
@@ -29,4 +29,3 @@ export function NftCard({ nft, index = 0 }: { nft: Nft; index?: number }) {
     </article>
   );
 }
-
