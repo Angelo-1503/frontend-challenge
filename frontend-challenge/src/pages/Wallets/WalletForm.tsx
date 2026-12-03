@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
+import { failedResponse } from '../../adapters/http';
 import { ChevronDown } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -11,15 +11,13 @@ import type { Network, WalletProvider } from '../../models/CheckoutModel';
 import type { CollectorSession } from '../../models/ShoppingModel';
 import { isNetwork, isWalletProvider, validateWallet, walletLabels, walletTitles } from '../../models/WalletModel';
 import type { Wallet, WalletErrors, WalletSlot, WalletUpdate } from '../../models/WalletModel';
+import { walletsOptions } from '../../state/queries';
 import { replaceSession } from '../../state/session';
 
 const selectClass = fieldClass + ' appearance-none pr-10 [&>option]:bg-card';
-const primaryButton = 'h-10 min-w-32.75 rounded-[3px] bg-primary px-3 text-sm font-bold text-ink hover:bg-primary-light disabled:opacity-50';
+// Mobile: largura total, como o "Salvar" do perfil.
+const primaryButton = 'h-10 min-w-32.75 max-sm:w-full rounded-[3px] bg-primary px-3 text-sm font-bold text-ink hover:bg-primary-light disabled:opacity-50';
 const textButton = 'min-h-10 text-base font-medium text-text-accent hover:underline disabled:opacity-50';
-
-function failure(error: unknown) {
-  return axios.isAxiosError<{ message?: string; fields?: WalletErrors }>(error) ? error.response : undefined;
-}
 
 interface WalletSectionProps {
   slot: WalletSlot;
@@ -54,12 +52,12 @@ function WalletFields({ slot, wallet, session, onCancel }: WalletSectionProps & 
     onSuccess: wallets => {
       const current = client.getQueryData<CollectorSession | null>(['session']);
       if (current?.id !== session.id || current.expiresAt !== session.expiresAt) return;
-      client.setQueryData(['wallets', session.id], wallets);
+      client.setQueryData(walletsOptions(session.id).queryKey, wallets);
       const saved = wallets.find(item => item.id === slot);
       if (saved) setValues({ label: saved.label, address: saved.address, network: saved.network, provider: saved.provider, alias: saved.alias });
     },
     onError: error => {
-      const response = failure(error);
+      const response = failedResponse<WalletErrors>(error);
       if (response?.status === 401) replaceSession(client, null);
       else if (response?.data?.fields) showErrors(response.data.fields);
       else setMessage(response?.data?.message ?? 'Não foi possível salvar a carteira. Tente novamente.');
@@ -152,12 +150,12 @@ export function WalletForm({ slot, wallet, session }: WalletSectionProps) {
     mutationFn: removeSecondaryWallet,
     scope: { id: 'wallets:' + session.id },
     onSuccess: wallets => {
-      client.setQueryData(['wallets', session.id], wallets);
+      client.setQueryData(walletsOptions(session.id).queryKey, wallets);
       setConfirming(false);
       setAdding(false);
     },
     onError: error => {
-      if (failure(error)?.status === 401) replaceSession(client, null);
+      if (failedResponse<WalletErrors>(error)?.status === 401) replaceSession(client, null);
     },
   });
 

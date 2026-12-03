@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import axios from 'axios';
-import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { errorStatus } from '../../adapters/http';
 import { signIn } from '../../adapters/shoppingApi';
 import { AuthModal, authInputClass, authSubmitClass } from '../../components/AuthModal';
+import { PasswordInput } from '../../components/PasswordInput';
 import { Button } from '../../components/ui/Button';
 import { replaceSession } from '../../state/session';
 
@@ -15,7 +15,6 @@ export function Login() {
   const { returnTo } = route.useSearch();
   const navigate = route.useNavigate();
   const client = useQueryClient();
-  const [visible, setVisible] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState(false);
 
   const login = useMutation({
@@ -34,7 +33,7 @@ export function Login() {
     login.mutate({ email: String(fields.get('email')).trim(), password: String(fields.get('password')) });
   }
 
-  const invalid = axios.isAxiosError(login.error) && login.error.response?.status === 401;
+  const invalid = errorStatus(login.error) === 401;
   const errorId = login.isError ? 'login-error' : undefined;
 
   return (
@@ -60,30 +59,19 @@ export function Login() {
           aria-invalid={invalid || undefined}
           aria-describedby={errorId}
         />
-        <div className='relative'>
-          <label htmlFor='login-password' className='sr-only'>Senha</label>
-          <input
-            id='login-password'
-            name='password'
-            type={visible ? 'text' : 'password'}
-            autoComplete='current-password'
-            placeholder='Senha'
-            maxLength={128}
-            required
-            className={authInputClass + ' pr-12'}
-            aria-invalid={invalid || undefined}
-            aria-describedby={errorId}
-          />
-          <button
-            type='button'
-            className='absolute inset-y-0 right-1 my-auto grid size-10 place-items-center rounded-md text-secondary hover:text-foreground'
-            aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'}
-            aria-pressed={visible}
-            onClick={() => setVisible(!visible)}
-          >
-            {visible ? <Eye size={20} aria-hidden /> : <EyeOff size={20} aria-hidden />}
-          </button>
-        </div>
+        <label htmlFor='login-password' className='sr-only'>Senha</label>
+        <PasswordInput
+          id='login-password'
+          name='password'
+          toggleLabel='senha'
+          autoComplete='current-password'
+          placeholder='Senha'
+          maxLength={128}
+          required
+          className={authInputClass}
+          aria-invalid={invalid || undefined}
+          aria-describedby={errorId}
+        />
         <div className='grid justify-items-end gap-2'>
           <button type='button' className='text-sm leading-4 text-text-accent hover:underline' onClick={() => setRecoveryNotice(true)}>
             Esqueceu a senha?

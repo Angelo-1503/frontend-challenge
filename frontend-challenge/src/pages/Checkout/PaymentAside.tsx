@@ -36,20 +36,20 @@ export function OrderLines({ quote }: { quote: CartQuote }) {
           {quote.items.map(item => (
             <tr key={item.nftId + ':' + item.editionId}>
               <td className='pt-3'>
-                <div className='flex min-h-17.5 items-center gap-2 bg-card pl-1'>
-                  <div className='size-17.5 shrink-0 overflow-hidden rounded-lg'>
+                <div className='flex min-h-12 items-center gap-2 bg-card pl-1 sm:min-h-17.5'>
+                  <div className='size-12 shrink-0 overflow-hidden rounded-lg sm:size-17.5'>
                     <NftArtwork nft={item} decorative lazy />
                   </div>
                   <div className='grid min-w-0 gap-1.5'>
-                    <p className='text-base leading-4 font-bold text-foreground'>{item.title}</p>
-                    <p className='text-sm leading-4 text-secondary'>ID do token: {tokenIdFromTitle(item.title)}</p>
+                    <p className='text-sm leading-4 font-bold text-foreground sm:text-base'>{item.title}</p>
+                    <p className='text-xs leading-4 text-secondary sm:text-sm'>ID do token: {tokenIdFromTitle(item.title)}</p>
                   </div>
                 </div>
               </td>
               <td className='pt-3 align-middle'>
-                <div className='flex min-h-17.5 items-center justify-end gap-4 bg-card pr-4 whitespace-nowrap'>
+                <div className='flex min-h-12 items-center justify-end gap-2 bg-card pr-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:justify-center sm:min-h-17.5 sm:gap-4 sm:pr-4'>
                   <span className='text-sm text-text-secondary'><span className='sr-only'>Edição {item.edition}, quantidade </span>(x {item.quantity})</span>
-                  <span className='text-lg leading-4 font-bold text-text-accent'>{item.total} ETH</span>
+                  <span className='text-base leading-4 font-bold text-text-accent sm:text-lg'>{item.total} ETH</span>
                 </div>
               </td>
             </tr>
@@ -60,7 +60,8 @@ export function OrderLines({ quote }: { quote: CartQuote }) {
   );
 }
 
-export function QuoteTotals({ quote }: { quote: CartQuote }) {
+/** `showTotal={false}`: o resumo mobile já mostra o total no cabeçalho expansível. */
+export function QuoteTotals({ quote, showTotal = true }: { quote: CartQuote; showTotal?: boolean }) {
   return (
     <section aria-label='Resumo dos valores' className='grid gap-3'>
       <p className='text-sm leading-4 text-foreground'>
@@ -78,10 +79,10 @@ export function QuoteTotals({ quote }: { quote: CartQuote }) {
           <dt className='text-[.9375rem]'>Taxa de rede</dt><dd className='text-lg leading-4'>{quote.networkFee} ETH</dd>
           <dd className='col-span-full mt-3 text-xs leading-4 text-text-accent'>Taxa estimada</dd>
         </div>
-        <div className='flex items-center justify-between border-t border-primary/30 px-10.5 pt-3 font-bold'>
+        {showTotal && <div className='flex items-center justify-between border-t border-primary/30 pt-3 font-bold sm:px-10.5'>
           <dt className='text-base leading-4'>Total</dt>
           <dd className='text-lg leading-4 text-text-accent'>{quote.total} ETH</dd>
-        </div>
+        </div>}
       </dl>
     </section>
   );

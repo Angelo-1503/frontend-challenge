@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, ImageIcon } from 'lucide-react';
+import { ImageIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { changePassword, saveProfile } from '../../adapters/profileApi';
@@ -8,8 +8,10 @@ import type { CollectorSession } from '../../models/ShoppingModel';
 import { replaceSession } from '../../state/session';
 import { avatarMaxBytes, avatarTypes, validatePassword, validateProfile } from '../../utils/profileValidation';
 import { FormField } from '../../components/FormField';
+import { PasswordInput } from '../../components/PasswordInput';
 import { fieldClass } from '../../components/FormField/fieldStyles';
-import { focusField, profileFailure } from './formSupport';
+import { failedResponse } from '../../adapters/http';
+import { focusField } from './formSupport';
 
 type FieldName = keyof ProfileUpdate | keyof PasswordUpdate;
 type Errors = Partial<Record<FieldName, string>>;
@@ -39,13 +41,12 @@ export function ProfileForm({ profile, session }: { profile: CollectorProfile; s
     ensName: profile.ensName, walletNickname: profile.walletNickname, avatar: profile.avatar,
   });
   const [password, setPassword] = useState(emptyPassword);
-  const [visible, setVisible] = useState<Record<keyof PasswordUpdate, boolean>>({ currentPassword: false, password: false, confirmPassword: false });
   const [reading, setReading] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState('');
 
   function failure(error: unknown, fallback: string) {
-    const response = profileFailure<ProfileErrors & PasswordErrors>(error);
+    const response = failedResponse<ProfileErrors & PasswordErrors>(error);
     if (response?.status === 401) replaceSession(client, null);
     else if (response?.data.fields) {
       setErrors(previous => ({ ...previous, ...response.data.fields }));
@@ -219,23 +220,12 @@ export function ProfileForm({ profile, session }: { profile: CollectorProfile; s
           return (
             <div key={field.name} className='grid gap-3'>
               <label htmlFor={id} className='text-[.9375rem] leading-4 text-foreground'>{field.label}</label>
-              <div className='relative'>
-                <input
-                  id={id} name={field.name} type={visible[field.name] ? 'text' : 'password'} autoComplete={field.autoComplete}
-                  maxLength={128} value={password[field.name]} readOnly={busy} className={fieldClass + ' pr-12'}
-                  aria-invalid={invalid(field.name)} aria-describedby={described(field.name)}
-                  onChange={event => editPassword(field.name, event.target.value)}
-                />
-                <button
-                  type='button'
-                  aria-label={(visible[field.name] ? 'Ocultar ' : 'Mostrar ') + field.toggle}
-                  aria-pressed={visible[field.name]}
-                  onClick={() => setVisible(previous => ({ ...previous, [field.name]: !previous[field.name] }))}
-                  className='absolute inset-y-0 right-1 my-auto grid size-9 place-items-center rounded-md text-secondary hover:text-foreground'
-                >
-                  {visible[field.name] ? <Eye size={20} aria-hidden /> : <EyeOff size={20} aria-hidden />}
-                </button>
-              </div>
+              <PasswordInput
+                id={id} name={field.name} autoComplete={field.autoComplete} toggleLabel={field.toggle} toggleClassName='size-9'
+                maxLength={128} value={password[field.name]} readOnly={busy} className={fieldClass}
+                aria-invalid={invalid(field.name)} aria-describedby={described(field.name)}
+                onChange={event => editPassword(field.name, event.target.value)}
+              />
               {errors[field.name] && <p id={id + '-error'} role='alert' className='text-xs text-text-coral'>{errors[field.name]}</p>}
             </div>
           );

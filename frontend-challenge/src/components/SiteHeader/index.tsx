@@ -2,23 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { House, LayoutGrid, Search, ShoppingCart, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
-import { fetchCart } from '../../adapters/shoppingApi';
+import type { FormEvent } from 'react';
 import { parseCatalogSearch } from '../../models/NftModel';
+import { cartOptions } from '../../state/queries';
 import { sessionOptions } from '../../state/session';
 import { AccountAccess } from '../AccountAccess';
 
 function useCartCount() {
   const session = useQuery(sessionOptions);
-  const cart = useQuery({
-    queryKey: ['cart', session.data?.id ?? 'guest'],
-    queryFn: ({ signal }) => fetchCart(signal),
-    enabled: session.isSuccess,
-  });
+  const cart = useQuery({ ...cartOptions(session.data?.id ?? 'guest'), enabled: session.isSuccess });
   return cart.data?.reduce((total, item) => total + item.quantity, 0) ?? 0;
 }
 
-export function CartLink({ className = '' }: { className?: string }) {
+function CartLink({ className = '' }: { className?: string }) {
   const count = useCartCount();
   const label = count === 0 ? 'Carrinho vazio' : 'Carrinho com ' + count + (count === 1 ? ' item' : ' itens');
 
@@ -50,13 +46,16 @@ function useCatalogSearch() {
   });
 }
 
-function HeaderSearch({ mobile = false }: { mobile?: boolean }) {
+/** Campo de busca do topo da Home no mobile (pages/Home), focado pelo ícone de busca da barra inferior. */
+const MOBILE_SEARCH_ID = 'mobile-market-search';
+
+function HeaderSearch() {
   const query = useLocation({ select: location => location.pathname === '/' ? (location.search as { q?: string }).q ?? '' : '' });
   const [open, setOpen] = useState(query !== '');
   const input = useRef<HTMLInputElement>(null);
   const search = useCatalogSearch();
   const inputId = useId();
-  const expanded = mobile || open || query !== '';
+  const expanded = open || query !== '';
 
   useEffect(() => {
     if (input.current && document.activeElement !== input.current) input.current.value = query;
@@ -68,9 +67,7 @@ function HeaderSearch({ mobile = false }: { mobile?: boolean }) {
   }
 
   return (
-    <form role='search' onSubmit={submit} className={mobile
-      ? 'flex min-w-0 flex-1 flex-row-reverse items-center rounded-lg border border-border bg-card'
-      : 'flex items-center'}>
+    <form role='search' onSubmit={submit} className='flex items-center'>
       <label htmlFor={inputId} className='sr-only'>Explorar coleções</label>
       <input
         id={inputId}
@@ -84,15 +81,13 @@ function HeaderSearch({ mobile = false }: { mobile?: boolean }) {
         onKeyDown={event => {
           if (event.key === 'Escape' && !event.currentTarget.value) setOpen(false);
         }}
-        className={mobile
-          ? 'min-h-11 min-w-0 flex-1 rounded-r-lg bg-transparent pr-3 text-sm placeholder:text-text-muted'
-          : 'h-9 w-48 rounded-md border border-border-soft bg-card px-3 text-sm placeholder:text-text-muted'}
+        className='h-9 w-48 rounded-md border border-border-soft bg-card px-3 text-sm placeholder:text-text-muted'
       />
       <button
         // Sempre 'button': trocar para 'submit' no mesmo clique faria o formulário enviar a busca vazia.
         type='button'
         aria-label={expanded ? 'Buscar NFTs' : 'Abrir busca'}
-        aria-expanded={mobile ? undefined : expanded}
+        aria-expanded={expanded}
         aria-controls={inputId}
         onClick={event => {
           if (expanded) {
@@ -119,15 +114,6 @@ function UpcomingNavItem({ children }: { children: string }) {
     <span className={idleNav + ' cursor-not-allowed text-foreground/70 hover:text-foreground/70'} title='Em breve'>
       {children}<span className='sr-only'> (em breve)</span>
     </span>
-  );
-}
-
-export function CatalogHeader({ filters }: { filters: ReactNode }) {
-  return (
-    <div className='flex items-center gap-2 pt-9 pb-3 sm:justify-end sm:pt-3 lg:hidden'>
-      <div className='flex min-w-0 flex-1 sm:hidden'><HeaderSearch mobile /></div>
-      {filters}
-    </div>
   );
 }
 
@@ -164,11 +150,20 @@ export function MobileNavigation() {
 
   return (
     <nav
+      data-mobile-nav=''
       aria-label='Navegação mobile'
       className='fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-125 items-end justify-between bg-card px-6 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:hidden'
     >
       <Link to='/' aria-label='Início' className={tone(pathname === '/')}><House size={20} aria-hidden /></Link>
-      <Link to='/' hash='catalogo' aria-label='Catálogo' className={tone(false)}><Search size={20} aria-hidden /></Link>
+      <button
+        type='button'
+        aria-label='Ir para a busca'
+        aria-controls={MOBILE_SEARCH_ID}
+        className={tone(false)}
+        onClick={() => document.getElementById(MOBILE_SEARCH_ID)?.focus()}
+      >
+        <Search size={20} aria-hidden />
+      </button>
       <Link
         to='/'
         hash='catalogo'

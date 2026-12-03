@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import axios from 'axios';
+import { errorStatus } from '../../adapters/http';
 import { ChevronLeft, Star } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { fetchNft } from '../../adapters/catalogApi';
@@ -167,14 +167,14 @@ export function NftDetails() {
     queryFn: ({ signal }) => fetchNft(nftId, signal),
   });
 
-  const missing = axios.isAxiosError(result.error) && result.error.response?.status === 404;
+  const missing = errorStatus(result.error) === 404;
 
   return (
     <main className='relative mx-auto max-w-[1264px] px-6 pb-12 sm:px-8'>
       {/* Mobile: fundo em degradê atrás do topo (voltar, favorito e imagem), como no Figma. */}
       <div aria-hidden className='absolute inset-x-0 top-0 -z-10 h-126.5 bg-linear-to-b from-surface-raised to-background sm:hidden' />
       <nav aria-label='Navegação do detalhe' className='py-3.5 sm:pt-7 sm:pb-2'>
-        <Link to='/' aria-label='Voltar ao catálogo' className='inline-flex size-8.75 items-center justify-center rounded-full border border-border bg-surface-raised text-foreground hover:text-text-accent sm:hidden'>
+        <Link to='/' aria-label='Voltar ao catálogo' className='touch-target relative inline-flex size-8.75 items-center justify-center rounded-full border border-border bg-surface-raised text-foreground hover:text-text-accent sm:hidden'>
           <ChevronLeft size={18} aria-hidden />
         </Link>
         <div className='hidden items-center gap-2 text-sm text-foreground sm:flex'>

@@ -15,7 +15,7 @@ interface CartLineItemProps {
 export const cartColumns = 'sm:grid-cols-[minmax(0,2.24fr)_minmax(0,1fr)_minmax(0,0.98fr)_minmax(0,1.06fr)_1.5rem]';
 
 const stepButton =
-  'grid shrink-0 place-items-center transition-colors disabled:cursor-not-allowed ' +
+  'touch-target relative grid shrink-0 place-items-center transition-colors disabled:cursor-not-allowed ' +
   // Mobile: círculo de 24px; desktop: pílula laranja de 20×30, como no Figma.
   'size-6 rounded-full border border-border bg-surface-raised text-foreground disabled:text-border-soft ' +
   'sm:h-7.5 sm:w-5 sm:rounded-[20px] sm:border-ink sm:bg-primary sm:text-ink sm:hover:bg-primary-light sm:disabled:opacity-40';

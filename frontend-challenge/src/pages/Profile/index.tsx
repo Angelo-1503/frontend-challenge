@@ -1,14 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
-import { useEffect } from 'react';
 import { fetchProfile } from '../../adapters/profileApi';
 import { AccountSidebar } from '../../components/AccountSidebar';
 import { Button } from '../../components/ui/Button';
 import type { CollectorSession } from '../../models/ShoppingModel';
-import { replaceSession, sessionOptions } from '../../state/session';
+import { sessionOptions } from '../../state/session';
 import { ProfileForm } from './ProfileForm';
-import { profileFailure } from './formSupport';
 
 function LoadingProfile() {
   return (
@@ -24,13 +22,7 @@ function LoadingProfile() {
 }
 
 function ProfileContent({ session }: { session: CollectorSession }) {
-  const client = useQueryClient();
   const profile = useQuery({ queryKey: ['profile', session.id], queryFn: ({ signal }) => fetchProfile(signal) });
-  const expired = profileFailure(profile.error)?.status === 401;
-
-  useEffect(() => {
-    if (expired) replaceSession(client, null);
-  }, [client, expired]);
 
   if (profile.isPending) return <LoadingProfile />;
   if (profile.isError) {

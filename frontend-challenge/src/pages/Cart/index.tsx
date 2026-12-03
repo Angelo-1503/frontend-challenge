@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import axios from 'axios';
+import { errorMessage } from '../../adapters/http';
 import { ShoppingCart } from 'lucide-react';
 import { fetchCatalog } from '../../adapters/catalogApi';
 import {
-  fetchCartQuote, removeCartItem, updateCartCoupon, updateCartItem,
+  removeCartItem, updateCartCoupon, updateCartItem,
 } from '../../adapters/shoppingApi';
+import { cartOptions, cartQuoteOptions } from '../../state/queries';
 import { sessionOptions } from '../../state/session';
 import { CartLineItem, cartColumns } from '../../components/CartLineItem';
 import { CartSummary } from '../../components/CartSummary';
 import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
-import type { CartSelection, ShoppingError } from '../../models/ShoppingModel';
+import type { CartSelection } from '../../models/ShoppingModel';
 import { RelatedNfts } from '../../components/RelatedNfts';
 
 // Proporções do Figma: tabela de 782px, 86px de respiro e resumo de 332px.
@@ -30,11 +31,7 @@ function saveChange(change: CartChange) {
   }
 }
 
-function message(error: unknown) {
-  return axios.isAxiosError<ShoppingError>(error)
-    ? error.response?.data?.message ?? 'Não foi possível atualizar o carrinho.'
-    : 'Não foi possível atualizar o carrinho.';
-}
+const message = (error: unknown) => errorMessage(error, 'Não foi possível atualizar o carrinho.');
 
 function CartSkeleton() {
   return (
@@ -50,8 +47,8 @@ function CartSkeleton() {
 
 function CartContents({ owner }: { owner: string }) {
   const client = useQueryClient();
-  const quoteKey = ['cart-quote', owner];
-  const quote = useQuery({ queryKey: quoteKey, queryFn: ({ signal }) => fetchCartQuote(signal) });
+  const { queryKey: quoteKey } = cartQuoteOptions(owner);
+  const quote = useQuery(cartQuoteOptions(owner));
   const suggestions = useQuery({
     queryKey: ['catalog', { sort: 'popular' }],
     queryFn: ({ signal }) => fetchCatalog({ sort: 'popular' }, signal),
@@ -62,7 +59,7 @@ function CartContents({ owner }: { owner: string }) {
     onMutate: () => client.cancelQueries({ queryKey: quoteKey }),
     onSuccess: result => {
       client.setQueryData(quoteKey, result);
-      client.setQueryData(['cart', owner], result.items.map(({ nftId, editionId, quantity }) => ({ nftId, editionId, quantity })));
+      client.setQueryData(cartOptions(owner).queryKey, result.items.map(({ nftId, editionId, quantity }) => ({ nftId, editionId, quantity })));
     },
     onSettled: () => client.invalidateQueries({ queryKey: quoteKey }),
   });

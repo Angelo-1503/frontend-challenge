@@ -1,16 +1,16 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Navigate, useNavigate, useRouter } from '@tanstack/react-router';
-import axios from 'axios';
+import { errorStatus } from '../../adapters/http';
 import { CircleAlert, CircleX, Clock3, HandHeart, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { fetchOrder } from '../../adapters/checkoutApi';
 import { NftArtwork } from '../../components/NftArtwork';
 import { Button } from '../../components/ui/Button';
 import { useOrderUpdates } from '../../hooks/useOrderUpdates';
 import type { Order } from '../../models/CheckoutModel';
-import { replaceSession, sessionOptions } from '../../state/session';
+import { sessionOptions } from '../../state/session';
 import { tokenIdFromTitle } from '../../utils/tokenId';
 
 const route = getRouteApi('/site/orders/$orderId');
@@ -161,7 +161,6 @@ function Receipt({ order }: { order: Order & { transaction: string } }) {
 }
 
 function OrderResult({ owner, orderId }: { owner: string; orderId: string }) {
-  const client = useQueryClient();
   const result = useQuery({
     queryKey: ['order', owner, orderId],
     queryFn: ({ signal }) => fetchOrder(orderId, signal),
@@ -170,16 +169,10 @@ function OrderResult({ owner, orderId }: { owner: string; orderId: string }) {
   const order = result.data;
   useOrderUpdates(owner, order?.status === 'pending' ? orderId : undefined);
 
-  const expired = axios.isAxiosError(result.error) && result.error.response?.status === 401;
-  useEffect(() => {
-    if (expired) {
-      replaceSession(client, null);
-    }
-  }, [client, expired]);
 
   if (result.isPending) return <OrderLoading />;
   if (result.isError && !order) {
-    const missing = axios.isAxiosError(result.error) && result.error.response?.status === 404;
+    const missing = errorStatus(result.error) === 404;
     return (
       <StatusPanel
         alert

@@ -8,7 +8,7 @@ import type { Wallet } from '../../models/WalletModel';
 import type { CheckoutErrors, CheckoutField } from '../../utils/checkoutValidation';
 import { fieldIds } from './checkoutFields';
 
-export const checkoutFieldClass =
+const checkoutFieldClass =
   'h-10 w-full rounded-[3px] border border-border bg-transparent px-3 text-sm text-foreground placeholder:text-secondary ' +
   'focus:border-primary focus:outline-none focus-visible:outline-none aria-invalid:border-text-coral disabled:opacity-60';
 

@@ -25,6 +25,23 @@
   }
 }
 
+/*
+ * Amplia a área de toque para ≥ 44px sem mudar o desenho do Figma:
+ * o pseudo-elemento invisível recebe o toque e o controle mantém o tamanho visual.
+ * O elemento precisa ser posicionado (relative/absolute).
+ */
+@utility touch-target {
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 @layer components {
   .skeleton {
     background-color: var(--surface-card);

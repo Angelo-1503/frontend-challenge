@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import axios from 'axios';
+import { errorStatus } from '../../adapters/http';
 import { Minus, Plus, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { addCartItem, fetchCart } from '../../adapters/shoppingApi';
+import { addCartItem } from '../../adapters/shoppingApi';
+import { cartOptions, cartQuoteOptions } from '../../state/queries';
 import type { NftDetails } from '../../models/NftModel';
 import type { CollectorSession } from '../../models/ShoppingModel';
 import { formatWei, priceInWei } from '../../utils/eth';
 import { Button } from '../ui/Button';
 
 // Pílulas do Figma: 20×30 no mobile e 33×50 no desktop, laranja com borda escura.
-const quantityButton = 'h-11 min-h-11 w-6 rounded-full px-0 hover:bg-transparent sm:h-12.5 sm:min-h-12.5 sm:w-8.25';
+// A pílula mantém o tamanho do Figma; o botão ao redor tem 40px de largura para facilitar o toque.
+const quantityButton = 'h-11 min-h-11 w-10 rounded-full px-0 hover:bg-transparent sm:h-12.5 sm:min-h-12.5 sm:w-8.25';
 const quantityPill = 'grid h-7.5 w-5 place-items-center rounded-[20px] border border-ink bg-primary text-ink sm:h-12.5 sm:w-8.25';
 
 export function NftPurchase({ nft, session, metadata, favorite }: {
@@ -24,10 +26,8 @@ export function NftPurchase({ nft, session, metadata, favorite }: {
   const [editionId, setEditionId] = useState<string>();
   const [requestedQuantity, setQuantity] = useState(1);
   const client = useQueryClient();
-  const cartKey = ['cart', session?.id ?? 'guest'];
-  const cart = useQuery({
-    queryKey: cartKey, queryFn: ({ signal }) => fetchCart(signal), enabled: session !== undefined,
-  });
+  const owner = session?.id ?? 'guest';
+  const cart = useQuery({ ...cartOptions(owner), enabled: session !== undefined });
 
   const edition = nft.editions.find(option => option.id === editionId) ??
     nft.editions.find(option => option.id === 'limited-50' && option.available > 0) ??
@@ -40,11 +40,11 @@ export function NftPurchase({ nft, session, metadata, favorite }: {
   const add = useMutation({
     mutationFn: addCartItem,
     onSuccess: items => {
-      client.setQueryData(cartKey, items);
+      client.setQueryData(cartOptions(owner).queryKey, items);
       setQuantity(1);
-      return client.invalidateQueries({ queryKey: ['cart-quote', session?.id ?? 'guest'] });
+      return client.invalidateQueries(cartQuoteOptions(owner));
     },
-    onError: () => client.invalidateQueries({ queryKey: cartKey }),
+    onError: () => client.invalidateQueries(cartOptions(owner)),
   });
 
   if (!edition) {
@@ -103,7 +103,7 @@ export function NftPurchase({ nft, session, metadata, favorite }: {
             <Button variant='ghost' size='icon' className={quantityButton} aria-label='Diminuir quantidade' disabled={quantity <= 1 || add.isPending} onClick={() => changeQuantity(quantity - 1)}>
               <span className={quantityPill}><Minus size={17} aria-hidden /></span>
             </Button>
-            <output aria-label='Quantidade selecionada' aria-live='polite' className='min-w-7 text-center text-lg font-medium sm:min-w-9 sm:text-xl sm:font-normal'>{quantity}</output>
+            <output aria-label='Quantidade selecionada' aria-live='polite' className='min-w-5 text-center text-lg font-medium sm:min-w-9 sm:text-xl sm:font-normal'>{quantity}</output>
             <Button variant='ghost' size='icon' className={quantityButton} aria-label='Aumentar quantidade' disabled={quantity >= remaining || add.isPending} onClick={() => changeQuantity(quantity + 1)}>
               <span className={quantityPill}><Plus size={17} aria-hidden /></span>
             </Button>
@@ -144,7 +144,7 @@ export function NftPurchase({ nft, session, metadata, favorite }: {
         )}
         {add.isError && (
           <p role='alert' className='text-sm text-text-coral'>
-            {axios.isAxiosError(add.error) && add.error.response?.status === 409
+            {errorStatus(add.error) === 409
               ? 'A quantidade ficou indisponível. Confira o limite e tente novamente.'
               : 'Não foi possível adicionar ao carrinho. Tente novamente.'}
           </p>

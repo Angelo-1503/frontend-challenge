@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
+import { errorStatus } from '../../adapters/http';
 import { Heart } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 
@@ -11,7 +11,7 @@ import { replaceSession } from '../../state/session';
 /** Desktop: botão "Favoritar" com contorno (130×40). Mobile: círculo de 35px sobre a imagem, como no Figma. */
 const styles = {
   button: 'h-10 min-h-10 w-32.5 gap-2 rounded-md border border-primary px-3 text-sm font-medium text-text-accent hover:bg-accent',
-  icon: 'size-8.75 min-h-8.75 rounded-full border border-border bg-surface-raised px-0 text-foreground hover:bg-accent',
+  icon: 'touch-target relative size-8.75 min-h-8.75 rounded-full border border-border bg-surface-raised px-0 text-foreground hover:bg-accent',
 } as const;
 
 export function FavoriteNft({ nftId, session, variant = 'button' }: {
@@ -45,7 +45,7 @@ export function FavoriteNft({ nftId, session, variant = 'button' }: {
     onError: (error, _selected, previous) => {
       if (!belongsToCurrentSession()) return;
       if (previous) client.setQueryData(key, previous);
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
+      if (errorStatus(error) === 401) {
         replaceSession(client, null);
       }
     },

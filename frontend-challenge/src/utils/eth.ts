@@ -1,4 +1,4 @@
-export const weiPerEth = 10n ** 18n;
+const weiPerEth = 10n ** 18n;
 
 export function priceInWei(price: string) {
   const [whole, fraction = ''] = price.split('.');

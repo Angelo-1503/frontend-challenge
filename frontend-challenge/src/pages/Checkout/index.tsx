@@ -1,12 +1,10 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, Navigate, useRouter } from '@tanstack/react-router';
-import axios from 'axios';
-import { Wallet as WalletIcon } from 'lucide-react';
+import { errorMessage, errorStatus } from '../../adapters/http';
+import { ChevronDown, Wallet as WalletIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { connectWallet, disconnectWallet, fetchOrder, submitOrder } from '../../adapters/checkoutApi';
-import { fetchWallets } from '../../adapters/walletApi';
-import { fetchCartQuote } from '../../adapters/shoppingApi';
 import { CheckoutQuote } from '../../components/CheckoutQuote';
 import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -14,7 +12,8 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useOrderUpdates } from '../../hooks/useOrderUpdates';
 import { walletProviders } from '../../models/CheckoutModel';
 import type { CheckoutInput, CheckoutScenario, CollectorDetails, Network, WalletProvider } from '../../models/CheckoutModel';
-import type { CollectorSession, ShoppingError } from '../../models/ShoppingModel';
+import type { CollectorSession } from '../../models/ShoppingModel';
+import { cartOptions, cartQuoteOptions, walletsOptions } from '../../state/queries';
 import { replaceSession, sessionOptions } from '../../state/session';
 import { suggestedUsername, validateCheckout } from '../../utils/checkoutValidation';
 import type { CheckoutErrors } from '../../utils/checkoutValidation';
@@ -39,14 +38,6 @@ function initialCollector(session: CollectorSession, draft: Draft | null): Colle
   };
 }
 
-function requestMessage(error: unknown, fallback: string) {
-  return axios.isAxiosError<ShoppingError>(error) ? error.response?.data?.message ?? fallback : fallback;
-}
-
-function requestStatus(error: unknown) {
-  return axios.isAxiosError(error) ? error.response?.status : undefined;
-}
-
 function restoreCheckoutState<T>(key: string): T | null {
   try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as T | null; }
   catch { return null; }
@@ -56,7 +47,7 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   const client = useQueryClient();
   const navigate = checkout.useNavigate();
   const router = useRouter();
-  const quoteKey = ['cart-quote', session.id];
+  const { queryKey: quoteKey } = cartQuoteOptions(session.id);
   const attemptKey = 'kurio:checkout:' + session.id;
   const draftKey = 'kurio:checkout-draft:' + session.id;
   const [attempt, setAttempt] = useState(() => restoreCheckoutState<Attempt>(attemptKey));
@@ -79,10 +70,10 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   const orderId = attempt?.id;
 
   const quote = useQuery({
-    queryKey: quoteKey, queryFn: ({ signal }) => fetchCartQuote(signal), enabled: !attempt,
+    ...cartQuoteOptions(session.id), enabled: !attempt,
   });
   const wallets = useQuery({
-    queryKey: ['wallets', session.id], queryFn: ({ signal }) => fetchWallets(signal), enabled: !attempt,
+    ...walletsOptions(session.id), enabled: !attempt,
   });
   const selectedWallet = wallets.data?.find(wallet => wallet.id === walletChoice) ?? wallets.data?.[0];
   const walletId = selectedWallet?.id ?? '';
@@ -110,8 +101,8 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
 
   useEffect(() => {
     if (orderStatus === 'confirmed' && orderId) {
-      void client.invalidateQueries({ queryKey: ['cart', session.id] });
-      void client.invalidateQueries({ queryKey: quoteKeyFor(session.id) });
+      void client.invalidateQueries(cartOptions(session.id));
+      void client.invalidateQueries(cartQuoteOptions(session.id));
       sessionStorage.removeItem(attemptKey);
       sessionStorage.removeItem(draftKey);
       void navigate({ to: '/orders/$orderId', params: { orderId }, replace: true });
@@ -119,16 +110,10 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   }, [orderStatus, orderId, client, session.id, attemptKey, draftKey, navigate]);
 
   function recoverSession(error: unknown) {
-    if (requestStatus(error) === 401) {
+    if (errorStatus(error) === 401) {
       replaceSession(client, null);
     }
   }
-
-  useEffect(() => {
-    if ([order.error, wallets.error].some(error => requestStatus(error) === 401)) {
-      replaceSession(client, null);
-    }
-  }, [client, order.error, wallets.error]);
 
   const connection = useMutation({
     mutationFn: (action: 'connect' | 'disconnect') => action === 'connect'
@@ -144,7 +129,7 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
       persist({ ...current, id: result.id });
     },
     onError: error => {
-      const status = requestStatus(error);
+      const status = errorStatus(error);
       if (status === 401) {
         recoverSession(error);
       } else if (status && status < 500) {
@@ -259,7 +244,7 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
         </p>
         {(purchase.isError || order.isError) && (
           <p role='alert' className='text-sm text-text-coral'>
-            {requestMessage(purchase.error ?? order.error, 'Não foi possível consultar o pedido.')}
+            {errorMessage(purchase.error ?? order.error, 'Não foi possível consultar o pedido.')}
           </p>
         )}
         {!purchase.isPending && (!attempt.id || order.isError) && (
@@ -300,7 +285,7 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
   return (
     <div className={paymentLayout + ' lg:grid-rows-[auto_1fr]'}>
       <div className='grid gap-5 lg:row-span-2'>
-        {notice && <p role='alert' className='text-sm text-text-coral'>{requestMessage(purchase.error, 'A cotação mudou. Revise os valores antes de confirmar.')}</p>}
+        {notice && <p role='alert' className='text-sm text-text-coral'>{errorMessage(purchase.error, 'A cotação mudou. Revise os valores antes de confirmar.')}</p>}
         {unavailable && <p role='alert' className='text-sm text-text-coral'>Revise a disponibilidade dos itens no carrinho antes de continuar.</p>}
         {review ? (
           <section aria-labelledby='review-title' className='grid gap-5 rounded-md border border-border bg-card p-5 sm:p-6'>
@@ -390,20 +375,44 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
             {connection.isPending ? 'Aguarde…' : connected ? 'Desconectar carteira' : 'Conectar carteira'}
           </Button>
           {connected && <p role='status' className='text-sm text-text-accent'>Carteira conectada.</p>}
-          {connection.isError && <p role='alert' className='text-sm text-text-coral'>{requestMessage(connection.error, 'Falha na conexão da carteira.')}</p>}
+          {connection.isError && <p role='alert' className='text-sm text-text-coral'>{errorMessage(connection.error, 'Falha na conexão da carteira.')}</p>}
         </div>
       </div>
 
       <div className='grid gap-4 lg:col-start-2'>
         {mobile && (
-          <p className='flex justify-end gap-7 text-base leading-4 font-bold text-foreground'>
-            Total: <span className='text-lg text-text-accent'>{quote.data.total} ETH</span>
+          // O frame mobile mostra só o total; itens, desconto e taxa ficam num resumo expansível,
+          // aberto na revisão e quando a cotação muda, para o usuário ver o que está confirmando.
+          <details
+            key={review || notice ? 'open' : 'closed'}
+            open={Boolean(review) || notice}
+            className='group rounded-md border border-border bg-card'
+          >
+            <summary className='flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-4 [&::-webkit-details-marker]:hidden'>
+              <span className='flex items-center gap-1.5 text-sm whitespace-nowrap text-text-secondary'>
+                <ChevronDown size={16} aria-hidden className='shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none' />
+                Resumo
+              </span>
+              <span className='text-base font-bold whitespace-nowrap text-foreground'>
+                Total: <span className='text-lg text-text-accent'>{quote.data.total} ETH</span>
+              </span>
+            </summary>
+            <div className='grid gap-6 border-t border-border px-4 pt-4 pb-5'>
+              <OrderLines quote={quote.data} />
+              <QuoteTotals quote={quote.data} showTotal={false} />
+            </div>
+          </details>
+        )}
+        {!review && !connected && !connection.isPending && (
+          <p id='checkout-review-hint' className='text-center text-sm text-text-secondary'>
+            Conecte a carteira para revisar o pagamento.
           </p>
         )}
         {!review && (
           <Button
             type='submit'
             form='checkout-form'
+            aria-describedby={!connected ? 'checkout-review-hint' : undefined}
             disabled={!connected || unavailable || connection.isPending}
             className={
               'h-11.25 rounded-lg text-[.9375rem] font-bold text-ink ' +
@@ -416,10 +425,6 @@ function Payment({ session, scenario }: { session: CollectorSession; scenario?: 
       </div>
     </div>
   );
-}
-
-function quoteKeyFor(owner: string) {
-  return ['cart-quote', owner];
 }
 
 export function Checkout() {

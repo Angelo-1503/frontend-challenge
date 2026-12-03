@@ -24,9 +24,21 @@ export function AccountSidebar({ active }: { active: 'profile' | 'wallets' }) {
 
   return (
     <nav aria-labelledby='account-nav-title' className='min-w-0 self-start bg-card py-2'>
-      <h2 id='account-nav-title' className='p-2.5 text-lg leading-4 font-bold text-foreground'>Meu perfil</h2>
-      {/* relative: os textos sr-only (absolutos) ficam contidos na faixa rolável em vez de alargar a página. */}
-      <ul className='relative flex overflow-x-auto [scrollbar-width:none] lg:block'>
+      <div className='flex items-center justify-between gap-3 pr-2'>
+        <h2 id='account-nav-title' className='p-2.5 text-lg leading-4 font-bold text-foreground'>Meu perfil</h2>
+        {/* Mobile/tablet: "Sair" fica visível ao lado do título em vez de escondido no fim da faixa rolável. */}
+        <button
+          type='button'
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+          className='flex min-h-11 items-center gap-2 px-2 text-sm font-bold text-text-accent hover:text-foreground disabled:opacity-50 lg:hidden'
+        >
+          <LogOut size={18} aria-hidden /> Sair
+        </button>
+      </div>
+      {/* relative: os textos sr-only (absolutos) ficam contidos na faixa rolável em vez de alargar a página.
+          A máscara esmaece a borda direita no mobile para indicar que há mais itens ao rolar. */}
+      <ul className='relative flex overflow-x-auto [scrollbar-width:none] max-lg:mask-r-from-85% lg:block'>
         <li>
           <Link to='/profile' aria-current={active === 'profile' ? 'page' : undefined} className={itemClass + (active === 'profile' ? activeClass : ' hover:text-foreground')}>
             <UserRound size={18} aria-hidden /> Dados do perfil
@@ -44,7 +56,7 @@ export function AccountSidebar({ active }: { active: 'profile' | 'wallets' }) {
             </span>
           </li>
         ))}
-        <li className='lg:mt-0 lg:border-t lg:border-primary/30'>
+        <li className='max-lg:hidden lg:mt-0 lg:border-t lg:border-primary/30'>
           <button
             type='button'
             disabled={logout.isPending}

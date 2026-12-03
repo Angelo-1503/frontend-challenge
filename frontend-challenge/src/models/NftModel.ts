@@ -22,7 +22,7 @@ export interface CatalogFacets {
 
 export const rarities = ['Comum', 'Raro', 'Épico'] as const;
 export const sorts = ['recent', 'price-asc', 'price-desc', 'popular'] as const;
-export const views = ['all', 'new', 'trending'] as const;
+const views = ['all', 'new', 'trending'] as const;
 const scenarios = ['slow', 'empty', 'error', 'offline'] as const;
 
 export interface CatalogSearch {

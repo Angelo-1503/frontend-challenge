@@ -141,7 +141,7 @@ export function SiteFooter() {
         </div>
       </div>
       </div>
-      <p className='py-2 text-center text-sm leading-7.5 text-foreground'>© 2026 Kurio. Propriedade digital para todos.</p>
+      <p className='px-6 py-2 text-center text-sm leading-7.5 text-foreground'>© 2026 Kurio. Propriedade digital para todos.</p>
     </footer>
   );
 }

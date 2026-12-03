@@ -1,14 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Navigate, useRouter } from '@tanstack/react-router';
-import axios from 'axios';
 import { ChevronLeft } from 'lucide-react';
-import { useEffect } from 'react';
-import { fetchWallets } from '../../adapters/walletApi';
 import { AccountSidebar } from '../../components/AccountSidebar';
 import { Button } from '../../components/ui/Button';
 import type { CollectorSession } from '../../models/ShoppingModel';
 import { walletSlots } from '../../models/WalletModel';
-import { replaceSession, sessionOptions } from '../../state/session';
+import { walletsOptions } from '../../state/queries';
+import { sessionOptions } from '../../state/session';
 import { WalletForm } from './WalletForm';
 
 const route = getRouteApi('/site/wallets');
@@ -26,13 +24,7 @@ function LoadingWallets() {
 }
 
 function WalletList({ session }: { session: CollectorSession }) {
-  const client = useQueryClient();
-  const wallets = useQuery({ queryKey: ['wallets', session.id], queryFn: ({ signal }) => fetchWallets(signal) });
-  const expired = axios.isAxiosError(wallets.error) && wallets.error.response?.status === 401;
-
-  useEffect(() => {
-    if (expired) replaceSession(client, null);
-  }, [client, expired]);
+  const wallets = useQuery(walletsOptions(session.id));
 
   if (wallets.isPending) return <LoadingWallets />;
   if (wallets.isError) {

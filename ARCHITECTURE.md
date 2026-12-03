@@ -36,7 +36,7 @@ Ao enviar o checkout, o cliente persiste a tentativa na aba por conta. Um timeou
 
 ## Cache e eventos
 
-O TanStack Query usa chaves com os parâmetros de catálogo, o recurso e, para dados privados, o identificador da conta. Por padrão, consultas ficam recentes por 30 segundos e falhas transitórias têm uma repetição. O Axios recebe o sinal de cancelamento nas leituras de recursos. A leitura compartilhada de sessão pode ser reutilizada pelo roteador e pelos componentes durante a montagem. Mutations de favoritos alteram o cache de imediato e restauram o estado anterior caso a API falhe. Reenvios de pedidos usam a tentativa persistida.
+O TanStack Query usa chaves com os parâmetros de catálogo, o recurso e, para dados privados, o identificador da conta. Por padrão, consultas ficam recentes por 30 segundos e falhas transitórias têm uma repetição. Uma consulta privada que recebe 401 durante uma sessão ativa encerra a sessão no `QueryCache` (`src/state/queryClient.ts`), limpando os dados da conta em um único ponto. Carrinho, cotação e carteiras usam as mesmas definições de consulta em `src/state/queries.ts`. O Axios recebe o sinal de cancelamento nas leituras de recursos. A leitura compartilhada de sessão pode ser reutilizada pelo roteador e pelos componentes durante a montagem. Mutations de favoritos alteram o cache de imediato e restauram o estado anterior caso a API falhe. Reenvios de pedidos usam a tentativa persistida.
 
 | Evento | Efeito |
 | --- | --- |

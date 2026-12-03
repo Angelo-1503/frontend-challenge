@@ -17,7 +17,7 @@ export function PageHeader({ current, title, back }: PageHeaderProps) {
       <Link
         to={back.to}
         aria-label={back.label}
-        className='absolute top-1/2 left-0 grid size-8.75 -translate-y-1/2 place-items-center rounded-full border border-border bg-surface-raised text-foreground hover:text-text-accent sm:hidden'
+        className='touch-target absolute top-1/2 left-0 grid size-8.75 -translate-y-1/2 place-items-center rounded-full border border-border bg-surface-raised text-foreground hover:text-text-accent sm:hidden'
       >
         <ChevronLeft size={18} aria-hidden />
       </Link>
